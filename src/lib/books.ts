@@ -43,12 +43,13 @@ export async function createBook(
 
   // limite anti-abuso: 5 prévias não pagas por e-mail em 24h
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const { count } = await db
+  const { count, error: countError } = await db
     .from("books")
     .select("id", { count: "exact", head: true })
     .eq("buyer_email", input.buyer.email.toLowerCase())
     .is("paid_at", null)
     .gte("created_at", since);
+  if (countError) throw new Error(`DB: ${countError.message}`);
   if ((count ?? 0) >= 5) throw new Error("LIMIT: Limite de prévias atingido. Tente novamente amanhã.");
 
   const { data: row, error } = await db
@@ -72,7 +73,7 @@ export async function createBook(
     })
     .select("id")
     .single();
-  if (error || !row) throw new Error(`Falha ao salvar: ${error?.message}`);
+  if (error || !row) throw new Error(`DB: ${error?.message ?? "insert sem retorno"}`);
   const id = row.id as string;
 
   try {

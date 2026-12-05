@@ -102,9 +102,8 @@ export default function FlipBook({ pages, childName, bookId }: FlipBookProps) {
       setAudioErrorNotice(null);
 
       const params = new URLSearchParams({
-        page: String(p.number ?? i),
+        page: p.kind === "page" ? String(p.number ?? i) : p.kind,
         voice: aiVoice,
-        text: text,
       });
 
       const audioUrl = `/api/books/${bookId || "local"}/audio?${params.toString()}`;

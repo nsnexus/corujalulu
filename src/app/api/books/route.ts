@@ -28,11 +28,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ id });
   } catch (e) {
     const msg = (e as Error).message || "Erro inesperado.";
-    const limited = msg.startsWith("LIMIT:");
     console.error("[api/books]", msg);
-    return NextResponse.json(
-      { error: limited ? msg.replace("LIMIT: ", "") : msg.startsWith("OpenAI") ? "Nossa fábrica de histórias está ocupada. Tente de novo em instantes." : msg },
-      { status: limited ? 429 : 400 }
-    );
+    return NextResponse.json({ error: friendlyError(msg) }, { status: statusFor(msg) });
   }
+}
+
+/** Erros de infraestrutura (banco fora do ar, DNS, rede) nunca aparecem crus para o cliente. */
+function isInfraError(msg: string) {
+  return msg.startsWith("DB:") || /error code: \d{3,4}|fetch failed|network|ECONN|ENOTFOUND|timed? ?out/i.test(msg);
+}
+
+function statusFor(msg: string) {
+  if (msg.startsWith("LIMIT:")) return 429;
+  if (isInfraError(msg) || msg.startsWith("OpenAI")) return 503;
+  return 400;
+}
+
+function friendlyError(msg: string) {
+  if (msg.startsWith("LIMIT:")) return msg.replace("LIMIT: ", "");
+  if (isInfraError(msg))
+    return "Estamos com uma instabilidade rápida no sistema. Seus dados continuam salvos aqui: tente de novo em alguns minutos. Se persistir, fale com a gente no WhatsApp.";
+  if (msg.startsWith("OpenAI")) return "Nossa fábrica de histórias está ocupada. Tente de novo em instantes.";
+  return msg;
 }
