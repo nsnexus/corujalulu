@@ -212,6 +212,9 @@ export default function Home() {
                   <img
                     src="/images/hero.webp"
                     alt="Livro infantil mágico personalizado da Coruja Lulu"
+                    width={1200}
+                    height={800}
+                    fetchPriority="high"
                     className="h-full w-full object-cover"
                   />
                   {/* Badge Flutuante de Prévia */}
@@ -389,6 +392,8 @@ export default function Home() {
                   <img
                     src={e.img}
                     alt={e.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                   />
                   <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-magic-700 shadow-sm backdrop-blur">

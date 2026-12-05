@@ -34,6 +34,9 @@ export default function ThemeBookCard({ theme }: ThemeBookCardProps) {
             alt={`Capa do livro tema ${theme.title}`}
             className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             loading="lazy"
+            decoding="async"
+            width={768}
+            height={1029}
           />
         ) : (
           /* Capa com Arte Vetorial Temática para temas personalizados */
@@ -50,7 +53,7 @@ export default function ThemeBookCard({ theme }: ThemeBookCardProps) {
         )}
 
         {/* Gradiente Escurecido Inferior para Leitura Perfeita do Título */}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/95 via-black/55 via-45% to-transparent" />
 
         {/* Selo / Badge no Topo da Capa */}
         <div className="absolute left-4 right-4 top-3 z-20 flex items-center justify-between">
@@ -68,7 +71,7 @@ export default function ThemeBookCard({ theme }: ThemeBookCardProps) {
             {theme.title}
           </h3>
 
-          <p className="mt-1 line-clamp-2 text-xs text-white/80 leading-relaxed font-sans">
+          <p className="mt-1 line-clamp-2 text-xs text-white/90 leading-relaxed drop-shadow font-sans">
             {theme.desc}
           </p>
 
