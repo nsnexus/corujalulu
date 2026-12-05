@@ -1,0 +1,21 @@
+name: Monitor do site
+# Chama /api/health 2x por dia: avisa se o banco cair e mantém o Supabase (plano grátis) ativo.
+# Ative criando a variável do repositório SITE_URL (ex.: https://corujalulu.com.br).
+on:
+  schedule:
+    - cron: "17 9,21 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    if: ${{ vars.SITE_URL != '' }}
+    steps:
+      - name: Verificar /api/health
+        run: |
+          code=$(curl -s -o body.json -w '%{http_code}' --max-time 30 "${{ vars.SITE_URL }}/api/health" || true)
+          cat body.json || true
+          echo
+          if [ "$code" != "200" ]; then
+            echo "::error::Site respondeu $code em /api/health. Confira o painel do Supabase (projeto pausado?) e as variáveis do Worker."
+            exit 1
+          fi

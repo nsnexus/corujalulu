@@ -1,4 +1,4 @@
-# 📖 Era Uma Vez Eu — livros infantis personalizados com IA
+# 🦉 Coruja Lulu — livros infantis personalizados com IA
 
 Plataforma completa (Next.js 15 + Supabase + Cloudflare Workers) onde a criança vira a heroína de um livro ilustrado.
 
@@ -12,7 +12,7 @@ Plataforma completa (Next.js 15 + Supabase + Cloudflare Workers) onde a criança
 | **Prévia grátis** | Título, sinopse, capa e página 1. Demais páginas bloqueadas (o texto nem chega ao navegador) |
 | **Pagamento** | Mercado Pago Checkout Pro (Pix, cartão 12x, boleto), webhook com **assinatura HMAC validada**, conferência de valor e verificação ativa caso o webhook atrase |
 | **Geração resiliente** | 1 imagem por chamada, lock atômico no banco, 3 tentativas por página, continua de onde parou se a aba fechar |
-| **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **leitura em voz alta** (Web Speech API, sem custo) |
+| **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **narração humanizada** (OpenAI TTS, só para livros pagos, com voz do navegador como reserva) |
 | **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar |
 | **Minha estante** | Login sem senha (link mágico Supabase) e lista dos livros do e-mail |
 | **Admin** | KPIs 30 dias (prévias, vendas, faturamento, conversão, falhas), busca/filtro, marcar como pago, reprocessar, refazer imagem de qualquer página |
@@ -73,9 +73,9 @@ npm run dev                     # http://localhost:3000
 ```bash
 git init
 git add .
-git commit -m "Era Uma Vez Eu - versão inicial"
+git commit -m "Coruja Lulu - versão inicial"
 git branch -M main
-git remote add origin https://github.com/SEU-USUARIO/era-uma-vez-eu.git
+git remote add origin https://github.com/SEU-USUARIO/corujalulu.git
 git push -u origin main
 ```
 
@@ -104,6 +104,13 @@ npm run deploy
 > ⚠️ **Plano Workers Paid recomendado.** O plano Free tem limite de CPU muito baixo por requisição; decodificar e enviar as imagens geradas pode ultrapassá-lo.
 
 ---
+
+## 🩺 Saúde do site
+- `GET /api/health` responde `{ "ok": true }` quando o site fala com o banco e 503 quando não.
+- O workflow **Monitor do site** (GitHub Actions) chama essa rota 2x por dia. Isso avisa por e-mail se o banco cair e mantém o projeto Supabase do plano grátis ativo (ele pausa após dias sem uso e o site passa a dar `error code: 1016`). Para ativar, crie a variável do repositório `SITE_URL` (Settings → Secrets and variables → Actions → Variables) com o endereço do site, ex.: `https://corujalulu.com.br`.
+- Se aparecer `error code: 1016`: abra o painel do Supabase e clique em **Restore** no projeto, ou confira `NEXT_PUBLIC_SUPABASE_URL` no Worker.
+
+> O nome do Worker em `wrangler.jsonc` continua `era-uma-vez-eu` de propósito: trocar cria um Worker novo, sem domínio nem segredos.
 
 ## 🛠️ Personalização rápida
 - **Nome, preços, temas, valores e estilos** → `src/lib/catalog.ts`
