@@ -87,8 +87,8 @@ git push -u origin main
 3. **Variáveis de build** (precisam existir no momento do build):
    `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 4. **Settings → Variables and Secrets** do Worker (runtime):
-   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`
-   - *Texto*: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `ADMIN_EMAILS`, `IMAGE_INPUT_FIDELITY`
+   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `ADMIN_PASSWORD`
+   - *Texto*: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `IMAGE_INPUT_FIDELITY`
 5. Adicione seu domínio em **Settings → Domains & Routes**.
 
 **Opção B — pela sua máquina**
@@ -98,6 +98,7 @@ npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put OPENAI_API_KEY
 npx wrangler secret put MP_ACCESS_TOKEN
 npx wrangler secret put MP_WEBHOOK_SECRET
+npx wrangler secret put ADMIN_PASSWORD
 npm run deploy
 ```
 
@@ -116,7 +117,7 @@ npm run deploy
 - **Nome, preços, temas, valores e estilos** → `src/lib/catalog.ts`
 - **Cores e fontes** → `src/app/globals.css` (`@theme`)
 - **Imagens da landing** → `public/images/`
-- **Admin** → adicione e-mails em `ADMIN_EMAILS` e acesse `/admin` logado
+- **Admin** → crie o segredo `ADMIN_PASSWORD` (Cloudflare → Workers → Settings → Variables and Secrets → tipo *Secret*) e acesse `/admin` com essa senha
 
 ## 🔐 Segurança e governança
 - `service_role` só existe no servidor (`server-only`); o front só lê via RLS.

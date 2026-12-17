@@ -3,6 +3,10 @@ import { createServerClient } from "@supabase/ssr";
 
 /** Mantém a sessão do Supabase atualizada nas áreas logadas. */
 export async function middleware(request: NextRequest) {
+  // Links antigos do painel (/entrar?next=/admin) vão para o login por senha.
+  if (request.nextUrl.pathname === "/entrar" && request.nextUrl.searchParams.get("next")?.startsWith("/admin")) {
+    return NextResponse.redirect(new URL("/admin/entrar", request.url));
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -23,5 +27,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/minha-estante/:path*", "/admin/:path*", "/entrar"],
+  matcher: ["/minha-estante/:path*", "/entrar"],
 };
