@@ -5,7 +5,23 @@ import type { BookInput } from "@/lib/types";
 
 const OPENAI = "https://api.openai.com/v1";
 const textModel = () => env("OPENAI_TEXT_MODEL", "gpt-4.1-mini");
-const imageModel = () => env("OPENAI_IMAGE_MODEL", "gpt-image-1");
+/**
+ * Modelo de imagem. O gpt-image-1 foi desligado pela OpenAI em 23/10/2026 e o
+ * gpt-image-1.5 em 01/12/2026: usar um deles hoje faz TODA capa/página falhar.
+ * Se o modelo configurado for recusado, caímos automaticamente no modelo reserva.
+ */
+const DEFAULT_IMAGE_MODEL = "gpt-image-2.6-flare";
+const RETIRED_IMAGE_MODELS = /^(gpt-image-1(\.5)?(-mini)?(-\d{4}-\d{2}-\d{2})?|chatgpt-image-latest|dall-e-[23])$/;
+const imageModel = () => {
+  const m = env("OPENAI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL);
+  return RETIRED_IMAGE_MODELS.test(m) ? DEFAULT_IMAGE_MODEL : m;
+};
+const fallbackImageModel = () => env("OPENAI_IMAGE_MODEL_FALLBACK", DEFAULT_IMAGE_MODEL);
+
+/** Erro da OpenAI dizendo que o modelo não existe mais / não está liberado para a conta. */
+const isModelError = (msg: string) =>
+  /model_not_found|does not exist|deprecated|no longer (available|supported)|not supported|must be verified|invalid model/i.test(msg) ||
+  /^OpenAI \S+ 404/.test(msg);
 const authHeader = () => ({ Authorization: `Bearer ${env("OPENAI_API_KEY")}` });
 
 async function postJSON<T>(path: string, body: unknown): Promise<T> {
@@ -197,21 +213,26 @@ export interface RefImage {
   filename: string;
 }
 
-export async function generateImage(prompt: string, refs: RefImage[] = []): Promise<Uint8Array> {
+export async function generateImage(
+  prompt: string,
+  refs: RefImage[] = [],
+  model: string = imageModel()
+): Promise<Uint8Array> {
   const quality = env("IMAGE_QUALITY", "medium");
   type ImgResponse = { data: { b64_json: string }[] };
   let json: ImgResponse;
 
   if (refs.length) {
     const fd = new FormData();
-    fd.append("model", imageModel());
+    fd.append("model", model);
     fd.append("prompt", prompt);
     fd.append("size", "1024x1024");
     fd.append("quality", quality);
     fd.append("output_format", "jpeg");
     fd.append("output_compression", "88");
+    // input_fidelity só existe na família gpt-image-1; nos modelos novos a API pode recusar o pedido.
     const fidelity = process.env.IMAGE_INPUT_FIDELITY;
-    if (fidelity) fd.append("input_fidelity", fidelity);
+    if (fidelity && model.startsWith("gpt-image-1")) fd.append("input_fidelity", fidelity);
     for (const r of refs) {
       fd.append("image[]", new Blob([r.bytes as BlobPart], { type: r.mime }), r.filename);
     }
@@ -220,7 +241,7 @@ export async function generateImage(prompt: string, refs: RefImage[] = []): Prom
     json = await res.json();
   } else {
     json = await postJSON<ImgResponse>("/images/generations", {
-      model: imageModel(),
+      model,
       prompt,
       size: "1024x1024",
       quality,
@@ -235,14 +256,32 @@ export async function generateImage(prompt: string, refs: RefImage[] = []): Prom
   return new Uint8Array(Buffer.from(b64, "base64"));
 }
 
-/** Tenta com referências; se a API recusar (moderação/limite), gera só pelo texto. */
+/**
+ * Tenta com referências; se a API recusar (moderação/limite), gera só pelo texto.
+ * Se o modelo for recusado (desligado/sem acesso), repete tudo com o modelo reserva.
+ */
 export async function generateImageSafe(prompt: string, refs: RefImage[]): Promise<Uint8Array> {
-  if (!refs.length) return generateImage(prompt);
+  const primary = imageModel();
   try {
-    return await generateImage(prompt, refs);
+    return await generateWithModel(prompt, refs, primary);
   } catch (e) {
-    console.warn("[ai] edição com referência falhou, usando geração por texto:", (e as Error).message);
-    return generateImage(prompt);
+    const msg = (e as Error).message;
+    const fallback = fallbackImageModel();
+    if (fallback === primary || !isModelError(msg)) throw e;
+    console.error(`[ai] modelo de imagem "${primary}" recusado, usando "${fallback}":`, msg);
+    return generateWithModel(prompt, refs, fallback);
+  }
+}
+
+async function generateWithModel(prompt: string, refs: RefImage[], model: string): Promise<Uint8Array> {
+  if (!refs.length) return generateImage(prompt, [], model);
+  try {
+    return await generateImage(prompt, refs, model);
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (isModelError(msg)) throw e; // sem sentido tentar só texto com um modelo que não existe
+    console.warn("[ai] edição com referência falhou, usando geração por texto:", msg);
+    return generateImage(prompt, [], model);
   }
 }
 
