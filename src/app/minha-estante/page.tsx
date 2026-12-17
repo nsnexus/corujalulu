@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import Header from "@/components/Header";
 import { supabaseServer } from "@/lib/supabase/server";
-import { isAdminEmail } from "@/lib/env";
 import { STATUS_LABEL } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +28,7 @@ export default async function EstantePage() {
             <p className="text-ink/60">{user.email}</p>
           </div>
           <div className="flex gap-2">
-            {isAdminEmail(user.email) && <Link href="/admin" className="btn-ghost">Painel admin</Link>}
+            
             <form action="/auth/sair" method="post"><button className="btn-ghost">Sair</button></form>
           </div>
         </div>

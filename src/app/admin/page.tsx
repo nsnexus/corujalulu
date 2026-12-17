@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import Header from "@/components/Header";
-import { currentUser } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { isAdminEmail } from "@/lib/env";
+import { isAdmin } from "@/lib/admin-auth";
 import { brl, STATUS_LABEL } from "@/lib/format";
 import { getTheme } from "@/lib/catalog";
 import { adminMarkPaid, adminRedoPage, adminRetry } from "./actions";
+import { adminLogout } from "./entrar/actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Painel admin", robots: { index: false } };
@@ -14,8 +14,7 @@ export const metadata = { title: "Painel admin", robots: { index: false } };
 type Props = { searchParams: Promise<{ status?: string; q?: string }> };
 
 export default async function AdminPage({ searchParams }: Props) {
-  const user = await currentUser();
-  if (!isAdminEmail(user?.email)) notFound();
+  if (!(await isAdmin())) redirect("/admin/entrar");
   const { status, q } = await searchParams;
   const db = supabaseAdmin();
 
@@ -49,7 +48,10 @@ export default async function AdminPage({ searchParams }: Props) {
     <>
       <Header />
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-10">
-        <h1 className="font-display text-4xl font-extrabold">Painel administrativo</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-4xl font-extrabold">Painel administrativo</h1>
+          <form action={adminLogout}><button className="btn-ghost">Sair do painel</button></form>
+        </div>
 
         <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
           {KPIS.map(([label, value, emoji]) => (

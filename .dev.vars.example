@@ -20,7 +20,7 @@ MP_ACCESS_TOKEN=APP_USR-...             # SECRETO
 MP_WEBHOOK_SECRET=...                   # SECRETO (Webhooks > assinatura secreta)
 
 # Admin: e-mails separados por vírgula
-ADMIN_EMAILS=seu-email@exemplo.com
+ADMIN_PASSWORD=troque-esta-senha
 
 # true = pula o pagamento (apenas para testes!)
 PAYMENTS_DISABLED=false
