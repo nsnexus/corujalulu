@@ -35,8 +35,12 @@ async function sign(payload: string, password: string): Promise<string> {
   return toHex(await crypto.subtle.sign("HMAC", key, enc.encode(payload)));
 }
 
+// TEMPORÁRIO: senha provisória no código até o segredo ADMIN_PASSWORD ser criado
+// no Cloudflare. O segredo, quando existir, tem prioridade. Remover depois.
+const FALLBACK_PASSWORD = "Filipe@18122026";
+
 function adminPassword(): string | null {
-  const p = process.env.ADMIN_PASSWORD;
+  const p = process.env.ADMIN_PASSWORD || FALLBACK_PASSWORD;
   return p && p.length >= 8 ? p : null;
 }
 
