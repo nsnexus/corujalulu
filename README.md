@@ -111,7 +111,7 @@ npm run deploy
 - O workflow **Monitor do site** (GitHub Actions) chama essa rota 2x por dia. Isso avisa por e-mail se o banco cair e mantém o projeto Supabase do plano grátis ativo (ele pausa após dias sem uso e o site passa a dar `error code: 1016`). Para ativar, crie a variável do repositório `SITE_URL` (Settings → Secrets and variables → Actions → Variables) com o endereço do site, ex.: `https://corujalulu.com.br`.
 - Se aparecer `error code: 1016`: abra o painel do Supabase e clique em **Restore** no projeto, ou confira `NEXT_PUBLIC_SUPABASE_URL` no Worker.
 
-> O nome do Worker em `wrangler.jsonc` continua `era-uma-vez-eu` de propósito: trocar cria um Worker novo, sem domínio nem segredos.
+> O nome do Worker em `wrangler.jsonc` (`corujalulu`) tem que ser igual ao do Worker no Cloudflare: outro nome cria um Worker novo, sem domínio nem segredos.
 
 ## 🛠️ Personalização rápida
 - **Nome, preços, temas, valores e estilos** → `src/lib/catalog.ts`
