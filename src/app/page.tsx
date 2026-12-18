@@ -107,7 +107,7 @@ const FAQ = [
   ],
   [
     "Quais as formas de pagamento?",
-    "Pix instantâneo (com liberação em segundos), cartão de crédito em até 12x e boleto bancário, tudo processado com a segurança do Mercado Pago.",
+    "Pix instantâneo (QR Code e Copia e Cola) com liberação automática em segundos assim que o pagamento é confirmado.",
   ],
 ];
 
@@ -196,7 +196,7 @@ export default function Home() {
             {/* Preço de Entrada */}
             <div className="pt-2 text-sm text-white/70">
               Sem mensalidades. Livro completo a partir de{" "}
-              <b className="text-lg font-extrabold text-amber-300">{brl(minPrice)}</b> (ou até 12x no cartão).
+              <b className="text-lg font-extrabold text-amber-300">{brl(minPrice)}</b> via Pix instantâneo.
             </div>
           </div>
 
@@ -503,7 +503,7 @@ export default function Home() {
                       {brl(p.priceCents)}
                     </p>
                     <p className="mt-1 text-xs font-bold text-emerald-600">
-                      ✓ Pagamento único · ou em até 12x no cartão
+                      ✓ Pagamento único via Pix · liberação imediata
                     </p>
                   </div>
 
@@ -531,7 +531,7 @@ export default function Home() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-ink/60">
             <span>🛡️ Garantia de Satisfação</span>
             <span>⚡ Pix com liberação imediata</span>
-            <span>💳 Cartão de Crédito em 12x</span>
+            <span>🔒 Pagamento seguro via Efí Bank</span>
           </div>
         </div>
       </section>

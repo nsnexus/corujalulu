@@ -2,10 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { buildImagePrompt, describePhoto, generateImageSafe, generateStory, type RefImage } from "@/lib/ai";
-import { createPreference, findApprovedPayment, type MPPayment } from "@/lib/mercadopago";
+import { createPixCharge, getPixChargeStatus } from "@/lib/nsnexus-pay";
 import { getPlan } from "@/lib/catalog";
-import { paymentsDisabled, siteUrl } from "@/lib/env";
-import type { BookInput, BookRow, PageRow, StepResult } from "@/lib/types";
+import { paymentsDisabled } from "@/lib/env";
+import type { BookInput, BookRow, PageRow, PixChargeView, StepResult } from "@/lib/types";
 
 const IMAGES = "book-images";
 const PHOTOS = "child-photos";
@@ -138,44 +138,131 @@ export async function createBook(
 }
 
 // =====================================================================
-// PAGAMENTO
+// PAGAMENTO (NSNexus Pay Gateway — Efí Pix)
 // =====================================================================
-export async function startCheckout(id: string): Promise<string> {
+export interface GatewayPaymentProof {
+  txid: string;
+  amount: number;
+  raw?: unknown;
+}
+
+export interface CheckoutResult {
+  paid: boolean;
+  txid?: string;
+  pixCopiaECola?: string;
+  amountCents?: number;
+}
+
+const PIX_REUSE_WINDOW_MS = 25 * 60 * 1000;
+
+export async function getPendingPixForBook(
+  db: SupabaseClient,
+  bookId: string,
+  expectedAmountCents: number
+): Promise<PixChargeView | null> {
+  const { data } = await db
+    .from("payments")
+    .select("provider_id, amount_cents, created_at, raw")
+    .eq("book_id", bookId)
+    .eq("provider", "nsnexus_gateway")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!data) return null;
+  if (data.amount_cents !== expectedAmountCents) return null;
+  if (Date.now() - new Date(data.created_at).getTime() > PIX_REUSE_WINDOW_MS) return null;
+
+  const raw = (data.raw ?? {}) as { pixCopiaECola?: unknown };
+  const pixCopiaECola = typeof raw.pixCopiaECola === "string" ? raw.pixCopiaECola : "";
+  if (!pixCopiaECola || !data.provider_id) return null;
+
+  return {
+    txid: String(data.provider_id),
+    pixCopiaECola,
+    amountCents: data.amount_cents,
+  };
+}
+
+export async function startCheckout(id: string, forceNew = false): Promise<CheckoutResult> {
   const db = supabaseAdmin();
   const book = await fetchBook(db, id);
   if (!book) throw new Error("Livro não encontrado.");
-  if (["paid", "generating", "ready"].includes(book.status)) return `${siteUrl()}/livro/${id}`;
-  if (!["preview_ready", "awaiting_payment"].includes(book.status)) throw new Error("Livro ainda não está pronto para pagamento.");
+  if (["paid", "generating", "ready"].includes(book.status)) {
+    return { paid: true, txid: book.mp_payment_id ?? undefined };
+  }
+  if (!["preview_ready", "awaiting_payment"].includes(book.status)) {
+    throw new Error("Livro ainda não está pronto para pagamento.");
+  }
 
   if (paymentsDisabled()) {
     await markPaid(id, null);
-    return `${siteUrl()}/livro/${id}?pagamento=ok`;
+    return { paid: true };
   }
 
-  const pref = await createPreference(book);
-  await db.from("books").update({ status: "awaiting_payment", mp_preference_id: pref.id }).eq("id", id);
-  return pref.url;
+  if (!forceNew) {
+    const existing = await getPendingPixForBook(db, id, book.price_cents);
+    if (existing) {
+      const current = await getPixChargeStatus(existing.txid).catch(() => null);
+      if (current?.status === "PAID") {
+        await markPaid(id, {
+          txid: current.txid,
+          amount: Number(current.paidAmount ?? current.amount),
+          raw: current,
+        });
+        return { paid: true, txid: current.txid };
+      }
+      if (book.status !== "awaiting_payment" || book.mp_preference_id !== existing.txid) {
+        await db.from("books").update({ status: "awaiting_payment", mp_preference_id: existing.txid }).eq("id", id);
+      }
+      return { paid: false, ...existing };
+    }
+  }
+
+  const charge = await createPixCharge(book);
+  await db.from("payments").upsert(
+    {
+      book_id: id,
+      provider: "nsnexus_gateway",
+      provider_id: charge.txid,
+      status: "pending",
+      amount_cents: book.price_cents,
+      method: "pix",
+      raw: charge,
+    },
+    { onConflict: "provider_id" }
+  );
+  await db.from("books").update({ status: "awaiting_payment", mp_preference_id: charge.txid }).eq("id", id);
+
+  return {
+    paid: false,
+    txid: charge.txid,
+    pixCopiaECola: charge.pixCopiaECola,
+    amountCents: book.price_cents,
+  };
 }
 
-export async function markPaid(bookId: string, payment: MPPayment | null): Promise<boolean> {
+export async function markPaid(bookId: string, payment: GatewayPaymentProof | null): Promise<boolean> {
   const db = supabaseAdmin();
   const book = await fetchBook(db, bookId);
   if (!book) return false;
 
   if (payment) {
     // confere o valor pago contra o preço registrado
-    if (Math.round(payment.transaction_amount * 100) < book.price_cents) {
-      console.error("[pagamento] valor divergente", bookId, payment.transaction_amount);
+    if (Math.round(payment.amount * 100) < book.price_cents) {
+      console.error("[pagamento] valor divergente", bookId, payment.amount);
       return false;
     }
     await db.from("payments").upsert(
       {
         book_id: bookId,
-        provider_id: String(payment.id),
-        status: payment.status,
-        amount_cents: Math.round(payment.transaction_amount * 100),
-        method: payment.payment_method_id,
-        raw: payment,
+        provider: "nsnexus_gateway",
+        provider_id: payment.txid,
+        status: "approved",
+        amount_cents: Math.round(payment.amount * 100),
+        method: "pix",
+        raw: payment.raw ?? payment,
       },
       { onConflict: "provider_id" }
     );
@@ -188,7 +275,7 @@ export async function markPaid(bookId: string, payment: MPPayment | null): Promi
     .update({
       status: "paid",
       paid_at: new Date().toISOString(),
-      mp_payment_id: payment ? String(payment.id) : "manual",
+      mp_payment_id: payment ? payment.txid : "manual",
       error: null,
     })
     .eq("id", bookId)
@@ -198,8 +285,14 @@ export async function markPaid(bookId: string, payment: MPPayment | null): Promi
 
 async function syncPayment(book: BookRow) {
   if (paymentsDisabled() || !book.mp_preference_id) return;
-  const p = await findApprovedPayment(book.id).catch(() => null);
-  if (p) await markPaid(book.id, p);
+  const charge = await getPixChargeStatus(book.mp_preference_id).catch(() => null);
+  if (charge?.status === "PAID") {
+    await markPaid(book.id, {
+      txid: charge.txid,
+      amount: Number(charge.paidAmount ?? charge.amount),
+      raw: charge,
+    });
+  }
 }
 
 // =====================================================================

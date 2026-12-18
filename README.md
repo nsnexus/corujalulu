@@ -10,7 +10,7 @@ Plataforma completa (Next.js 15 + Supabase + Cloudflare Workers) onde a criança
 | **Assistente (5 passos)** | Criança (nome, idade, gênero, **foto**, aparência), turma (até 4 personagens: pessoa/pet/brinquedo), aventura + mensagem, estilo de ilustração + dedicatória, plano + dados. Rascunho salvo no navegador |
 | **IA** | História pt-BR adaptada à idade (OpenAI, JSON estruturado), análise da foto → ficha do personagem, capa e páginas com `gpt-image` usando **foto + capa como referência** (consistência do personagem) |
 | **Prévia grátis** | Título, sinopse, capa e página 1. Demais páginas bloqueadas (o texto nem chega ao navegador) |
-| **Pagamento** | Mercado Pago Checkout Pro (Pix, cartão 12x, boleto), webhook com **assinatura HMAC validada**, conferência de valor e verificação ativa caso o webhook atrase |
+| **Pagamento** | Pix instantâneo via **NSNexus Pay Gateway** (Efí Bank sem certificado local), QR Code + Copia e Cola na tela, webhook validado (`X-Gateway-Signature`) e auto-reconciliação ativa |
 | **Geração resiliente** | 1 imagem por chamada, lock atômico no banco, 3 tentativas por página, continua de onde parou se a aba fechar |
 | **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **narração humanizada** (OpenAI TTS, só para livros pagos, com voz do navegador como reserva) |
 | **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar |
@@ -31,12 +31,12 @@ src/
     api/books/                # POST cria livro
     api/books/[id]/step       # gera próxima imagem
     api/books/[id]/checkout   # cria pagamento
-    api/webhooks/mercadopago  # confirmação de pagamento
+    api/webhooks/payment      # confirmação de pagamento Pix (NSNexus Gateway)
   lib/
     catalog.ts                # ⭐ marca, preços, temas, valores, estilos (edite aqui)
     ai.ts                     # OpenAI (história, foto, imagens)
     books.ts                  # regras de negócio + motor de geração
-    mercadopago.ts            # checkout + webhook
+    nsnexus-pay.ts            # cliente Pix do NSNexus Pay Gateway (Efí)
     pdf-client.ts             # PDF no navegador
 supabase/schema.sql           # tabelas, RLS, funções e buckets
 ```
@@ -56,10 +56,9 @@ supabase/schema.sql           # tabelas, RLS, funções e buckets
 ### 2. OpenAI
 Crie uma chave em platform.openai.com. Os modelos são configuráveis por variável (`OPENAI_TEXT_MODEL`, `OPENAI_IMAGE_MODEL`). Se o modelo de imagem não aceitar `input_fidelity`, deixe `IMAGE_INPUT_FIDELITY` vazio.
 
-### 3. Mercado Pago
-1. **Suas integrações → Criar aplicação** (Checkout Pro).
-2. Copie o **Access Token** de produção (use o de teste enquanto valida).
-3. **Webhooks** → URL `https://SEU-DOMINIO/api/webhooks/mercadopago`, evento **Pagamentos**. Copie a **assinatura secreta** → `MP_WEBHOOK_SECRET`.
+### 3. NSNexus Pay Gateway (Efí Pix)
+1. Configure `NSNEXUS_GATEWAY_URL` (padrão `https://nsmusic.nsnexus.com.br`), `NSNEXUS_GATEWAY_APP_ID=corujalulu` e `NSNEXUS_GATEWAY_API_KEY` (a mesma `GATEWAY_API_KEY` configurada no NSMusic).
+2. O webhook `/api/webhooks/payment` é informado automaticamente em cada cobrança e validado via `X-Gateway-Signature` / `X-Gateway-Secret`.
 
 ### 4. Rodar localmente
 ```bash
@@ -87,8 +86,8 @@ git push -u origin main
 3. **Variáveis de build** (precisam existir no momento do build):
    `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 4. **Settings → Variables and Secrets** do Worker (runtime):
-   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`
-   - *Texto*: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `ADMIN_EMAILS`, `IMAGE_INPUT_FIDELITY`
+   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `NSNEXUS_GATEWAY_API_KEY`, `ADMIN_PASSWORD`
+   - *Texto*: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NSNEXUS_GATEWAY_URL`, `NSNEXUS_GATEWAY_APP_ID`, `IMAGE_INPUT_FIDELITY`
 5. Adicione seu domínio em **Settings → Domains & Routes**.
 
 **Opção B — pela sua máquina**
@@ -96,8 +95,8 @@ git push -u origin main
 npx wrangler login
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put OPENAI_API_KEY
-npx wrangler secret put MP_ACCESS_TOKEN
-npx wrangler secret put MP_WEBHOOK_SECRET
+npx wrangler secret put NSNEXUS_GATEWAY_API_KEY
+npx wrangler secret put ADMIN_PASSWORD
 npm run deploy
 ```
 
@@ -110,13 +109,13 @@ npm run deploy
 - O workflow **Monitor do site** (GitHub Actions) chama essa rota 2x por dia. Isso avisa por e-mail se o banco cair e mantém o projeto Supabase do plano grátis ativo (ele pausa após dias sem uso e o site passa a dar `error code: 1016`). Para ativar, crie a variável do repositório `SITE_URL` (Settings → Secrets and variables → Actions → Variables) com o endereço do site, ex.: `https://corujalulu.com.br`.
 - Se aparecer `error code: 1016`: abra o painel do Supabase e clique em **Restore** no projeto, ou confira `NEXT_PUBLIC_SUPABASE_URL` no Worker.
 
-> O nome do Worker em `wrangler.jsonc` continua `era-uma-vez-eu` de propósito: trocar cria um Worker novo, sem domínio nem segredos.
+> O nome do Worker em `wrangler.jsonc` (`corujalulu`) tem que ser igual ao do Worker no Cloudflare: outro nome cria um Worker novo, sem domínio nem segredos.
 
 ## 🛠️ Personalização rápida
 - **Nome, preços, temas, valores e estilos** → `src/lib/catalog.ts`
 - **Cores e fontes** → `src/app/globals.css` (`@theme`)
 - **Imagens da landing** → `public/images/`
-- **Admin** → adicione e-mails em `ADMIN_EMAILS` e acesse `/admin` logado
+- **Admin** → crie o segredo `ADMIN_PASSWORD` (Cloudflare → Workers → Settings → Variables and Secrets → tipo *Secret*) e acesse `/admin` com essa senha
 
 ## 🔐 Segurança e governança
 - `service_role` só existe no servidor (`server-only`); o front só lê via RLS.

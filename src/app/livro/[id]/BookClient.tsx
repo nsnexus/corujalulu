@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
+import QRCode from "qrcode";
 import FlipBook, { type ReaderPage } from "@/components/FlipBook";
 import { buildBookPdf } from "@/lib/pdf-client";
 import { BRAND } from "@/lib/catalog";
 import { brl } from "@/lib/format";
-import type { BookStatus, StepResult } from "@/lib/types";
+import type { BookStatus, PixChargeView, StepResult } from "@/lib/types";
 
 export interface BookView {
   id: string;
@@ -23,6 +24,7 @@ export interface BookView {
   pagesTotal: number;
   pagesDone: number;
   error: string | null;
+  pix: PixChargeView | null;
   pages: { n: number; text: string; image: string | null; status: string }[];
 }
 
@@ -32,8 +34,6 @@ const PAID: BookStatus[] = ["paid", "generating"];
 
 export default function BookClient({ book }: { book: BookView }) {
   const router = useRouter();
-  const params = useSearchParams();
-  const payReturn = params.get("pagamento");
 
   const [live, setLive] = useState<StepResult>({
     status: book.status,
@@ -41,21 +41,37 @@ export default function BookClient({ book }: { book: BookView }) {
     pagesDone: book.pagesDone,
     pagesTotal: book.pagesTotal,
   });
+  const [pixData, setPixData] = useState<PixChargeView | null>(book.pix);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [copiedPix, setCopiedPix] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [checkingPix, setCheckingPix] = useState(false);
   const [msg, setMsg] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [kick, setKick] = useState(0);
   const running = useRef(false);
 
+  useEffect(() => {
+    let active = true;
+    if (!pixData?.pixCopiaECola) {
+      setQrDataUrl("");
+      return;
+    }
+    QRCode.toDataURL(pixData.pixCopiaECola, { width: 260, margin: 2 })
+      .then((url) => { if (active) setQrDataUrl(url); })
+      .catch(() => { if (active) setQrDataUrl(""); });
+    return () => { active = false; };
+  }, [pixData?.pixCopiaECola]);
+
   // ------------------------------------------------------------------
-  // Motor: chama /step em loop enquanto houver trabalho (capa, pagamento, páginas)
+  // Motor: chama /step em loop enquanto houver trabalho (capa, pagamento Pix, páginas)
   // ------------------------------------------------------------------
   useEffect(() => {
     let cancelled = false;
     const needsWork = (s: StepResult) =>
       (!s.coverUrl && !book.coverFailed && [...PRE_PAY, ...PAID].includes(s.status)) ||
       PAID.includes(s.status) ||
-      (s.status === "awaiting_payment" && payReturn === "ok");
+      s.status === "awaiting_payment";
 
     async function loop() {
       if (running.current) return;
@@ -79,7 +95,7 @@ export default function BookClient({ book }: { book: BookView }) {
           if (progressed) router.refresh();
           if (next.busy) await sleep(4000);
           else if (next.status === "awaiting_payment") {
-            if (++payChecks > 40) { setMsg("Ainda não recebemos a confirmação. Se pagou via Pix, aguarde alguns minutos e recarregue."); break; }
+            if (++payChecks > 180) { setMsg("Ainda aguardando o Pix. Se já pagou, toque em \"Já paguei, verificar agora\"."); break; }
             await sleep(5000);
           } else if (!progressed) await sleep(2500);
           if (!next.coverUrl && next.error && PRE_PAY.includes(next.status) && !next.busy) await sleep(3000);
@@ -91,20 +107,80 @@ export default function BookClient({ book }: { book: BookView }) {
     loop();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book.id, kick, payReturn]);
+  }, [book.id, kick]);
 
-  async function pay() {
+  async function pay(forceNew = false) {
     setPaying(true);
     setMsg("");
     try {
-      const res = await fetch(`/api/books/${book.id}/checkout`, { method: "POST" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      window.location.href = json.url;
+      const res = await fetch(`/api/books/${book.id}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceNew }),
+      });
+      const json = (await res.json()) as {
+        paid?: boolean;
+        txid?: string;
+        pixCopiaECola?: string;
+        amountCents?: number;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error || "Não foi possível gerar o Pix.");
+
+      if (json.paid) {
+        setPixData(null);
+        setLive((s) => ({ ...s, status: "paid" }));
+        setKick((k) => k + 1);
+        router.refresh();
+        return;
+      }
+
+      if (!json.txid || !json.pixCopiaECola) {
+        throw new Error("Não foi possível obter o código Pix.");
+      }
+
+      setPixData({
+        txid: json.txid,
+        pixCopiaECola: json.pixCopiaECola,
+        amountCents: json.amountCents ?? book.priceCents,
+      });
+      setLive((s) => ({ ...s, status: "awaiting_payment" }));
+      setKick((k) => k + 1);
     } catch (e) {
-      setMsg((e as Error).message || "Não foi possível abrir o pagamento.");
+      setMsg((e as Error).message || "Não foi possível gerar o Pix.");
+    } finally {
       setPaying(false);
     }
+  }
+
+  async function checkNow() {
+    setCheckingPix(true);
+    setMsg("");
+    try {
+      const res = await fetch(`/api/books/${book.id}/step`, { method: "POST" });
+      if (!res.ok) throw new Error("Falha ao consultar pagamento.");
+      const next: StepResult = await res.json();
+      setLive(next);
+      if (PAID.includes(next.status) || next.status === "ready") {
+        setPixData(null);
+        setKick((k) => k + 1);
+        router.refresh();
+      } else {
+        setMsg("Pagamento ainda não compensado. Se acabou de pagar, aguarde alguns segundos.");
+        setKick((k) => k + 1);
+      }
+    } catch (e) {
+      setMsg((e as Error).message || "Não foi possível verificar agora.");
+    } finally {
+      setCheckingPix(false);
+    }
+  }
+
+  async function copyPix() {
+    if (!pixData?.pixCopiaECola) return;
+    await navigator.clipboard.writeText(pixData.pixCopiaECola);
+    setCopiedPix(true);
+    setTimeout(() => setCopiedPix(false), 3000);
   }
 
   async function downloadPdf() {
@@ -205,7 +281,6 @@ export default function BookClient({ book }: { book: BookView }) {
   }
 
   // ================================================================== PRÉVIA (antes do pagamento)
-  const waiting = status === "awaiting_payment" && payReturn === "ok";
   return (
     <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 py-10 lg:grid-cols-[1.1fr_1fr]">
       {/* capa */}
@@ -252,32 +327,85 @@ export default function BookClient({ book }: { book: BookView }) {
         </div>
         <p className="text-sm text-ink/60">+ {book.pagesTotal - 1} páginas ilustradas esperando para ganhar vida.</p>
 
-        <div className="card space-y-3 p-6">
-          {waiting ? (
-            <div className="space-y-2 text-center">
-              <div className="animate-float text-5xl">⏳</div>
-              <p className="font-display text-xl font-bold">Confirmando seu pagamento…</p>
-              <p className="text-sm text-ink/60">Pix costuma confirmar em segundos. Não feche esta página.</p>
+        <div className="card space-y-4 p-6">
+          <div className="flex items-end justify-between">
+            <span className="font-display text-lg font-bold">{book.planName}</span>
+            <span className="font-display text-3xl font-extrabold text-magic-600">{brl(book.priceCents)}</span>
+          </div>
+
+          {pixData ? (
+            <div className="space-y-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-4 text-center">
+              <div className="space-y-1">
+                <p className="font-display text-lg font-extrabold text-emerald-800">
+                  Pague com Pix para liberar agora
+                </p>
+                <p className="text-xs text-emerald-700">
+                  Escaneie o QR Code ou copie o código Pix abaixo. A liberação é automática!
+                </p>
+              </div>
+
+              {qrDataUrl ? (
+                <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-sm ring-1 ring-emerald-200">
+                  <img src={qrDataUrl} alt="QR Code Pix" className="h-52 w-52" />
+                </div>
+              ) : (
+                <div className="mx-auto grid h-52 w-52 place-items-center rounded-2xl bg-white text-xs text-ink/50">
+                  Gerando QR Code…
+                </div>
+              )}
+
+              <div className="space-y-2 text-left">
+                <label className="block text-xs font-bold uppercase tracking-wide text-emerald-800">
+                  Pix Copia e Cola
+                </label>
+                <textarea
+                  readOnly
+                  rows={3}
+                  value={pixData.pixCopiaECola}
+                  onClick={(e) => e.currentTarget.select()}
+                  className="w-full rounded-xl border border-emerald-200 bg-white p-2.5 font-mono text-xs text-ink/80 focus:outline-none"
+                />
+                <button type="button" onClick={copyPix} className="btn-sun w-full">
+                  {copiedPix ? "✓ Código Pix copiado!" : "📋 Copiar código Pix"}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 text-xs font-semibold text-emerald-800">
+                <span className="inline-block h-2 w-2 animate-ping rounded-full bg-emerald-500" />
+                <span>Aguardando confirmação automática do Pix…</span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={checkNow}
+                  disabled={checkingPix}
+                  className="font-bold text-magic-700 underline disabled:opacity-50"
+                >
+                  {checkingPix ? "Verificando…" : "✓ Já paguei, verificar agora"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => pay(true)}
+                  disabled={paying}
+                  className="text-ink/50 underline hover:text-ink/80"
+                >
+                  {paying ? "Gerando…" : "Gerar novo QR Code"}
+                </button>
+              </div>
             </div>
           ) : (
             <>
-              <div className="flex items-end justify-between">
-                <span className="font-display text-lg font-bold">{book.planName}</span>
-                <span className="font-display text-3xl font-extrabold text-magic-600">{brl(book.priceCents)}</span>
-              </div>
-              <button onClick={pay} disabled={paying} className="btn-sun w-full">
-                {paying ? "Abrindo pagamento…" : "🔓 Liberar meu livro completo"}
+              <button onClick={() => pay(false)} disabled={paying} className="btn-sun w-full">
+                {paying ? "Gerando Pix…" : "🔓 Pagar com Pix e liberar livro"}
               </button>
-              <p className="text-center text-xs text-ink/50">Pix, cartão em até 12x ou boleto · Mercado Pago</p>
-              {status === "awaiting_payment" && (
-                <p className="text-center text-sm text-ink/60">
-                  Já pagou? <button className="font-bold text-magic-600 underline" onClick={() => router.replace(`/livro/${book.id}?pagamento=ok`)}>Verificar pagamento</button>
-                </p>
-              )}
+              <p className="text-center text-xs text-ink/50">
+                Pix instantâneo via Efí Bank · Liberação automática em segundos
+              </p>
             </>
           )}
-          {payReturn === "erro" && !waiting && <p className="text-center font-semibold text-coral-400">O pagamento não foi concluído. Tente novamente.</p>}
-          {msg && <p className="text-center font-semibold text-coral-400">{msg}</p>}
+
+          {msg && <p className="text-center text-sm font-semibold text-coral-400">{msg}</p>}
         </div>
         <p className="text-center text-sm text-ink/50">🔗 Guarde este link: ele é o endereço do seu livro.</p>
       </div>

@@ -18,7 +18,7 @@ export default function Privacidade() {
         <h2>Foto da criança</h2>
         <p>A foto fica em armazenamento privado, é usada apenas para gerar as ilustrações e é <b>apagada automaticamente</b> quando o livro é concluído. Ela é enviada ao provedor de IA somente para esse processamento.</p>
         <h2>Compartilhamento</h2>
-        <p>Usamos Supabase (armazenamento), OpenAI (geração de texto e imagens) e Mercado Pago (pagamentos). Não vendemos dados.</p>
+        <p>Usamos Supabase (armazenamento), OpenAI (geração de texto e imagens) e Efí Bank / NSNexus Pay (pagamentos Pix). Não vendemos dados.</p>
         <h2>Acesso ao livro</h2>
         <p>O livro fica disponível por um link único e não é indexado por buscadores. Quem tiver o link poderá visualizá-lo.</p>
         <h2>Seus direitos</h2>

@@ -14,7 +14,7 @@ export default function Termos() {
         <h2>1. O serviço</h2>
         <p>O {BRAND.name} cria livros infantis digitais personalizados com auxílio de inteligência artificial, a partir das informações fornecidas pelo responsável.</p>
         <h2>2. Prévia e pagamento</h2>
-        <p>A prévia (título, sinopse, capa e primeira página) é gratuita. O livro completo é liberado após a confirmação do pagamento via Mercado Pago.</p>
+        <p>A prévia (título, sinopse, capa e primeira página) é gratuita. O livro completo é liberado automaticamente após a confirmação do pagamento via Pix.</p>
         <h2>3. Conteúdo gerado por IA</h2>
         <p>As ilustrações são criações artísticas inspiradas nas informações enviadas e podem apresentar variações. Caso alguma página não fique adequada, entre em contato para ajuste.</p>
         <h2>4. Uso permitido</h2>

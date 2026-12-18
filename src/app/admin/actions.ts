@@ -1,15 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { currentUser } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { isAdminEmail } from "@/lib/env";
+import { isAdmin } from "@/lib/admin-auth";
 import { markPaid } from "@/lib/books";
 import { isUuid } from "@/lib/format";
 
 async function guard(id: string) {
-  const user = await currentUser();
-  if (!isAdminEmail(user?.email)) throw new Error("Sem permissão");
+  if (!(await isAdmin())) throw new Error("Sem permissão");
   if (!isUuid(id)) throw new Error("id inválido");
 }
 

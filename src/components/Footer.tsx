@@ -61,7 +61,7 @@ export default function Footer() {
         <div className="space-y-3 text-sm">
           <p className="font-display text-base font-bold text-white">Segurança & Suporte</p>
           <p className="text-xs text-white/60 leading-relaxed">
-            Pagamentos criptografados via Mercado Pago. Pix com liberação imediata e cartão em até 12x.
+            Pagamentos via Pix instantâneo processados com segurança (Efí Bank / NSNexus Pay). Liberação automática em segundos.
           </p>
           {BRAND.whatsappSupport && (
             <a
