@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { fetchBook, fetchPages, getPendingPixForBook } from "@/lib/books";
+import { fetchBook, fetchPages, getPendingPixForBook, healRetiredModelFailures } from "@/lib/books";
 import { getPlan } from "@/lib/catalog";
 import { isUuid } from "@/lib/format";
 import BookClient, { type BookView } from "./BookClient";
@@ -29,8 +29,9 @@ export default async function LivroPage({ params }: Props) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const db = supabaseAdmin();
-  const book = await fetchBook(db, id);
-  if (!book) notFound();
+  const found = await fetchBook(db, id);
+  if (!found) notFound();
+  const book = await healRetiredModelFailures(db, found);
 
   const unlocked = ["paid", "generating", "ready"].includes(book.status);
   const [pages, pendingPix] = await Promise.all([

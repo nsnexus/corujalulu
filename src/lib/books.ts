@@ -21,6 +21,32 @@ export async function fetchPages(db: SupabaseClient, id: string): Promise<PageRo
   return (data as PageRow[]) ?? [];
 }
 
+/**
+ * Livros que falharam porque a OpenAI desligou o modelo de imagem (gpt-image-1, 23/10/2026)
+ * voltam sozinhos para a fila quando alguém abre o link: zera as tentativas da capa,
+ * devolve páginas com falha para "pending" e reabre livros "prontos" que ficaram sem imagem.
+ */
+const RETIRED_MODEL_ERROR = /gpt-image-1|model_not_found|does not exist|deprecated|must be verified/i;
+
+export async function healRetiredModelFailures(db: SupabaseClient, book: BookRow): Promise<BookRow> {
+  if (!book.error || !RETIRED_MODEL_ERROR.test(book.error)) return book;
+  const patch: Record<string, unknown> = { error: null };
+  if (!book.cover_url) patch.cover_attempts = 0;
+  const { data: reopened } = await db
+    .from("book_pages")
+    .update({ status: "pending", attempts: 0 })
+    .eq("book_id", book.id)
+    .eq("status", "failed")
+    .select("id");
+  if (book.status === "ready" && (reopened?.length || !book.cover_url)) {
+    patch.status = "generating";
+    patch.ready_at = null;
+  }
+  await db.from("books").update(patch).eq("id", book.id);
+  console.warn("[heal] livro reaberto após falha de modelo desligado", book.id);
+  return (await fetchBook(db, book.id)) ?? book;
+}
+
 const summary = (b: BookRow, extra: Partial<StepResult> = {}): StepResult => ({
   status: b.status,
   coverUrl: b.cover_url,
@@ -344,6 +370,7 @@ export async function runStep(id: string): Promise<StepResult> {
   const db = supabaseAdmin();
   let book = await fetchBook(db, id);
   if (!book) throw new Error("NOT_FOUND");
+  book = await healRetiredModelFailures(db, book);
 
   if (book.status === "awaiting_payment") {
     await syncPayment(book);
