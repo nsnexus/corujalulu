@@ -4,14 +4,23 @@ import { isUuid } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-/** POST /api/books/:id/checkout — cria a preferência no Mercado Pago e devolve a URL. */
-export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+/** POST /api/books/:id/checkout — gera (ou reutiliza) a cobrança Pix no NSNexus Pay Gateway. */
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) return NextResponse.json({ error: "id inválido" }, { status: 400 });
+
+  let forceNew = false;
   try {
-    return NextResponse.json({ url: await startCheckout(id) });
+    const body = (await req.json()) as { forceNew?: boolean };
+    forceNew = Boolean(body?.forceNew);
+  } catch {
+    // body opcional
+  }
+
+  try {
+    return NextResponse.json(await startCheckout(id, forceNew));
   } catch (e) {
     console.error("[checkout]", (e as Error).message);
-    return NextResponse.json({ error: "Não foi possível iniciar o pagamento. Tente novamente." }, { status: 400 });
+    return NextResponse.json({ error: "Não foi possível gerar o Pix. Tente novamente." }, { status: 400 });
   }
 }

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { fetchBook, fetchPages } from "@/lib/books";
+import { fetchBook, fetchPages, getPendingPixForBook } from "@/lib/books";
 import { getPlan } from "@/lib/catalog";
 import { isUuid } from "@/lib/format";
 import BookClient, { type BookView } from "./BookClient";
@@ -33,7 +33,10 @@ export default async function LivroPage({ params }: Props) {
   if (!book) notFound();
 
   const unlocked = ["paid", "generating", "ready"].includes(book.status);
-  const pages = await fetchPages(db, id);
+  const [pages, pendingPix] = await Promise.all([
+    fetchPages(db, id),
+    book.status === "awaiting_payment" ? getPendingPixForBook(db, id, book.price_cents) : Promise.resolve(null),
+  ]);
   const plan = getPlan(book.plan_id);
 
   // Antes do pagamento, só a 1ª página (texto) vai para o navegador.
@@ -51,6 +54,7 @@ export default async function LivroPage({ params }: Props) {
     pagesTotal: book.pages_total,
     pagesDone: book.pages_done,
     error: book.error,
+    pix: pendingPix,
     pages: (unlocked ? pages : pages.slice(0, 1)).map((p) => ({
       n: p.page_number,
       text: p.text,

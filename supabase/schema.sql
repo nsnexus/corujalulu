@@ -80,7 +80,7 @@ create table if not exists public.payments (
   id           uuid primary key default gen_random_uuid(),
   created_at   timestamptz not null default now(),
   book_id      uuid not null references public.books(id) on delete cascade,
-  provider     text not null default 'mercadopago',
+  provider     text not null default 'nsnexus_gateway',
   provider_id  text not null unique,
   status       text not null,
   amount_cents integer not null,

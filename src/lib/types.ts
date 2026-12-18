@@ -88,6 +88,12 @@ export interface PageRow {
   attempts: number;
 }
 
+export interface PixChargeView {
+  txid: string;
+  pixCopiaECola: string;
+  amountCents: number;
+}
+
 export interface StepResult {
   status: BookStatus;
   coverUrl: string | null;
