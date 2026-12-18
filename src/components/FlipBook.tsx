@@ -30,7 +30,8 @@ export default function FlipBook({ pages, childName, bookId }: FlipBookProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const autoNextTimeout = useRef<NodeJS.Timeout | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const autoNextTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const p = pages[i];
 
@@ -51,26 +52,35 @@ export default function FlipBook({ pages, childName, bookId }: FlipBookProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
 
-  // Limpeza de áudio
+  // Limpeza de áudio sem disparar eventos fantasmas de erro
   const stopAllAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
     if (autoNextTimeout.current) {
       clearTimeout(autoNextTimeout.current);
       autoNextTimeout.current = null;
+    }
+    if (audioRef.current) {
+      const a = audioRef.current;
+      a.onplay = null;
+      a.onended = null;
+      a.onerror = null;
+      a.pause();
+      a.removeAttribute("src");
+      a.load();
+    }
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
     }
     setLoadingAudio(false);
   }, []);
 
   // Texto a ser narrado para a página atual
   const getPageText = useCallback(
-    (page: ReaderPage): string => {
+    (page: ReaderPage | undefined): string => {
+      if (!page) return "";
       if (page.kind === "cover") {
         return `${page.title || "Livro mágico"}. Uma história encantada para ${childName}.`;
       }
@@ -85,6 +95,9 @@ export default function FlipBook({ pages, childName, bookId }: FlipBookProps) {
     [childName]
   );
 
+  const currentText = getPageText(p);
+  const currentPageKey = p ? (p.kind === "page" ? String(p.number ?? i) : p.kind) : "";
+
   // Motor de Narração
   useEffect(() => {
     if (!reading) {
@@ -92,78 +105,37 @@ export default function FlipBook({ pages, childName, bookId }: FlipBookProps) {
       return;
     }
 
-    const text = getPageText(p);
-    if (!text) return;
+    if (!currentText) return;
 
-    // --- MODO 1: Narração Humanizada com IA (OpenAI TTS) ---
-    if (voiceMode === "ai") {
-      stopAllAudio();
-      setLoadingAudio(true);
-      setAudioErrorNotice(null);
+    let cancelled = false;
+    const abort = new AbortController();
 
-      const params = new URLSearchParams({
-        page: p.kind === "page" ? String(p.number ?? i) : p.kind,
-        voice: aiVoice,
-      });
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled) return;
+      if (i < pages.length - 1) {
+        autoNextTimeout.current = setTimeout(() => {
+          if (!cancelled) go(1);
+        }, delayMs);
+      } else {
+        setReading(false);
+      }
+    };
 
-      const audioUrl = `/api/books/${bookId || "local"}/audio?${params.toString()}`;
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-
-      audio.onplay = () => {
-        setLoadingAudio(false);
-      };
-
-      audio.onended = () => {
-        setLoadingAudio(false);
-        if (i < pages.length - 1) {
-          autoNextTimeout.current = setTimeout(() => go(1), 800);
-        } else {
-          setReading(false);
-        }
-      };
-
-      audio.onerror = () => {
-        console.warn("[audio] Falha no áudio IA, usando voz do navegador.");
-        setLoadingAudio(false);
+    const speakBrowser = (showFallbackNotice: boolean) => {
+      if (cancelled) return;
+      if (showFallbackNotice) {
         setAudioErrorNotice("Voz IA indisponível no momento. Usando voz do sistema.");
-        // Fallback imediato para síntese do navegador
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          const synth = window.speechSynthesis;
-          synth.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = "pt-BR";
-          u.rate = 0.92;
-          u.onend = () => {
-            if (i < pages.length - 1) {
-              autoNextTimeout.current = setTimeout(() => go(1), 700);
-            } else {
-              setReading(false);
-            }
-          };
-          synth.speak(u);
-        }
-      };
-
-      audio.play().catch((err) => {
-        console.warn("[audio] Autoplay bloqueado ou falhou:", err);
-        setLoadingAudio(false);
-      });
-
-      return () => {
-        stopAllAudio();
-      };
-    }
-
-    // --- MODO 2: Narração Nativa do Navegador (Web Speech API) ---
-    if (voiceMode === "browser") {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      }
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        setReading(false);
+        return;
+      }
       const synth = window.speechSynthesis;
       synth.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(currentText);
       u.lang = "pt-BR";
-      u.rate = 0.92;
-      u.pitch = 1.05;
+      u.rate = 0.94;
+      u.pitch = 1.03;
 
       const voices = synth.getVoices();
       const voice =
@@ -172,22 +144,93 @@ export default function FlipBook({ pages, childName, bookId }: FlipBookProps) {
       if (voice) u.voice = voice;
 
       u.onend = () => {
-        if (i < pages.length - 1) {
-          autoNextTimeout.current = setTimeout(() => go(1), 700);
-        } else {
-          setReading(false);
-        }
+        if (!cancelled) scheduleNext(700);
       };
-
+      u.onerror = () => {
+        if (!cancelled) setReading(false);
+      };
       synth.speak(u);
+    };
 
+    if (voiceMode === "browser") {
+      stopAllAudio();
+      setAudioErrorNotice(null);
+      speakBrowser(false);
       return () => {
-        synth.cancel();
+        cancelled = true;
+        abort.abort();
+        stopAllAudio();
       };
     }
-  }, [i, reading, voiceMode, aiVoice, p, getPageText, go, pages.length, bookId, stopAllAudio]);
+
+    // --- MODO 1: Narração Humanizada com IA (Google TTS / OpenAI) ---
+    stopAllAudio();
+    setLoadingAudio(true);
+    setAudioErrorNotice(null);
+
+    const params = new URLSearchParams({
+      page: currentPageKey,
+      voice: aiVoice,
+    });
+    const audioUrl = `/api/books/${bookId || "local"}/audio?${params.toString()}`;
+
+    (async () => {
+      try {
+        const res = await fetch(audioUrl, { signal: abort.signal });
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status}: ${errBody.slice(0, 150)}`);
+        }
+        const blob = await res.blob();
+        if (cancelled) return;
+
+        const objectUrl = URL.createObjectURL(blob);
+        blobUrlRef.current = objectUrl;
+
+        const audio = audioRef.current ?? new Audio();
+        audioRef.current = audio;
+        audio.onplay = () => {
+          if (!cancelled) setLoadingAudio(false);
+        };
+        audio.onended = () => {
+          if (cancelled) return;
+          setLoadingAudio(false);
+          scheduleNext(800);
+        };
+        audio.onerror = () => {
+          if (cancelled) return;
+          setLoadingAudio(false);
+          speakBrowser(true);
+        };
+        audio.src = objectUrl;
+
+        await audio.play();
+      } catch (err) {
+        if (cancelled || (err as Error)?.name === "AbortError") return;
+        setLoadingAudio(false);
+        if ((err as Error)?.name === "NotAllowedError") {
+          setReading(false);
+          setAudioErrorNotice("Toque em Ouvir História Mágica para continuar a narração.");
+          return;
+        }
+        console.warn("[audio] Falha no áudio IA, usando voz do navegador:", (err as Error)?.message);
+        speakBrowser(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      abort.abort();
+      stopAllAudio();
+    };
+  }, [i, reading, voiceMode, aiVoice, currentText, currentPageKey, go, pages.length, bookId, stopAllAudio]);
 
   const toggleReading = () => {
+    if (!reading && typeof window !== "undefined" && !audioRef.current) {
+      // Cria o elemento <audio> no gesto do clique para manter autoplay liberado entre páginas
+      audioRef.current = new Audio();
+    }
+    setAudioErrorNotice(null);
     setReading((r) => !r);
   };
 
