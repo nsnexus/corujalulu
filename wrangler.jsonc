@@ -18,7 +18,7 @@
     "IMAGE_QUALITY": "medium",
     "GOOGLE_TTS_VOICE_FEMALE": "pt-BR-Chirp3-HD-Aoede",
     "GOOGLE_TTS_VOICE_MALE": "pt-BR-Chirp3-HD-Charon",
-    "NSNEXUS_GATEWAY_URL": "https://nsmusic.nsnexus.com.br",
+    "NSNEXUS_GATEWAY_URL": "https://nsmusic.ia.br",
     "NSNEXUS_GATEWAY_APP_ID": "corujalulu",
     "PAYMENTS_DISABLED": "false"
   }

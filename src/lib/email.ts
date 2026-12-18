@@ -72,6 +72,44 @@ function emailShell(contentHtml: string): string {
 </html>`;
 }
 
+/** E-mail enviado uma única vez quando a capa da prévia grátis fica pronta. */
+export async function sendPreviewReadyEmail(book: BookRow): Promise<boolean> {
+  const base = siteUrl();
+  const bookUrl = `${base}/livro/${book.id}`;
+  const buyerName = escapeHtml(book.buyer_name.split(" ")[0] || book.buyer_name);
+  const childName = escapeHtml(book.child?.name || "sua criança");
+  const title = escapeHtml(book.title || `O livro mágico de ${book.child?.name || "você"}`);
+  const coverHtml = book.cover_url
+    ? `<div style="margin:0 0 20px;text-align:center;"><img src="${escapeHtml(book.cover_url)}" alt="${title}" style="width:220px;height:220px;object-fit:cover;border-radius:18px;box-shadow:0 8px 20px rgba(31,22,53,0.16);" /></div>`
+    : "";
+
+  const html = emailShell(`
+    <p style="margin:0 0 10px;font-size:15px;font-weight:700;color:#6d28d9;">✨ Sua prévia grátis ficou pronta!</p>
+    <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:#1f1635;">${title}</h1>
+    ${coverHtml}
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4a3f63;">
+      Olá, ${buyerName}! Preparamos a capa oficial e o início da história personalizada de ${childName}. Toque no botão abaixo para ver a prévia e liberar o livro completo (${book.pages_total} páginas + narração + PDF):
+    </p>
+    <div style="text-align:center;margin:24px 0;">
+      <a href="${bookUrl}" style="display:inline-block;background:#f59e0b;color:#1f1635;font-weight:800;font-size:16px;text-decoration:none;padding:14px 26px;border-radius:999px;">
+        👁️ Ver Minha Prévia Grátis
+      </a>
+    </div>
+    <p style="margin:0;font-size:12px;color:#6e6288;word-break:break-all;">Link direto: <a href="${bookUrl}" style="color:#6d28d9;">${bookUrl}</a></p>
+  `);
+
+  const text =
+    `Olá, ${book.buyer_name}! A prévia grátis de "${book.title || "Meu livro"}" para ${book.child?.name || "sua criança"} está pronta.\n\n` +
+    `Veja a capa e libere o livro completo aqui:\n${bookUrl}\n`;
+
+  return sendResendEmail({
+    to: book.buyer_email,
+    subject: `✨ A prévia do livro de ${book.child?.name || "sua criança"} ficou pronta!`,
+    html,
+    text,
+  });
+}
+
 /** E-mail enviado uma única vez quando o pagamento Pix é confirmado. */
 export async function sendPaymentConfirmedEmail(book: BookRow): Promise<boolean> {
   const base = siteUrl();

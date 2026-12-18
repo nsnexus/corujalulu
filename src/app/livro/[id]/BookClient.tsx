@@ -8,6 +8,7 @@ import FlipBook, { type ReaderPage } from "@/components/FlipBook";
 import { buildBookPdf } from "@/lib/pdf-client";
 import { BRAND } from "@/lib/catalog";
 import { brl } from "@/lib/format";
+import { trackPixel } from "@/components/MetaPixel";
 import type { BookStatus, PixChargeView, StepResult } from "@/lib/types";
 
 export interface BookView {
@@ -50,6 +51,32 @@ export default function BookClient({ book }: { book: BookView }) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [kick, setKick] = useState(0);
   const running = useRef(false);
+  const viewedTracked = useRef(false);
+
+  useEffect(() => {
+    if (viewedTracked.current) return;
+    viewedTracked.current = true;
+    trackPixel("ViewContent", {
+      content_name: book.title ?? book.planName,
+      content_ids: [book.id],
+      value: Number((book.priceCents / 100).toFixed(2)),
+      currency: "BRL",
+    });
+  }, [book.id, book.priceCents, book.planName, book.title]);
+
+  useEffect(() => {
+    if (!PAID.includes(live.status) && live.status !== "ready") return;
+    if (typeof window === "undefined") return;
+    const key = `lulu-px-paid-${book.id}`;
+    if (sessionStorage.getItem(key) || !pixData) return;
+    sessionStorage.setItem(key, "1");
+    trackPixel("Purchase", {
+      content_name: book.title ?? book.planName,
+      content_ids: [book.id],
+      value: Number((book.priceCents / 100).toFixed(2)),
+      currency: "BRL",
+    });
+  }, [live.status, book.id, book.priceCents, book.planName, book.title, pixData]);
 
   useEffect(() => {
     let active = true;
@@ -143,6 +170,12 @@ export default function BookClient({ book }: { book: BookView }) {
         txid: json.txid,
         pixCopiaECola: json.pixCopiaECola,
         amountCents: json.amountCents ?? book.priceCents,
+      });
+      trackPixel("InitiateCheckout", {
+        content_name: book.title ?? book.planName,
+        content_ids: [book.id],
+        value: Number((book.priceCents / 100).toFixed(2)),
+        currency: "BRL",
       });
       setLive((s) => ({ ...s, status: "awaiting_payment" }));
       setKick((k) => k + 1);

@@ -3,6 +3,7 @@ import { Baloo_2, Nunito } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/lib/catalog";
 import MobileStickyBar from "@/components/MobileStickyBar";
+import MetaPixel from "@/components/MetaPixel";
 
 const baloo = Baloo_2({
   subsets: ["latin"],
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-BR" className={`${baloo.variable} ${nunito.variable}`}>
       <body className="min-h-screen font-sans antialiased bg-cream text-ink pb-14 sm:pb-0">
+        <MetaPixel />
         {children}
         <MobileStickyBar />
       </body>

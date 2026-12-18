@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { buildImagePrompt, describePhoto, generateImageSafe, generateStory, type RefImage } from "@/lib/ai";
 import { createPixCharge, getPixChargeStatus } from "@/lib/nsnexus-pay";
-import { sendBookReadyEmail, sendPaymentConfirmedEmail } from "@/lib/email";
+import { sendBookReadyEmail, sendPaymentConfirmedEmail, sendPreviewReadyEmail } from "@/lib/email";
 import { getPlan } from "@/lib/catalog";
 import { paymentsDisabled } from "@/lib/env";
 import type { BookInput, BookRow, PageRow, PixChargeView, StepResult } from "@/lib/types";
@@ -309,7 +309,21 @@ async function generateCover(db: SupabaseClient, book: BookRow) {
   });
   const bytes = await generateImageSafe(prompt, refs);
   const url = await uploadImage(db, `${book.id}/capa.jpg`, bytes);
-  await db.from("books").update({ cover_url: url, error: null }).eq("id", book.id);
+  const { data: updated } = await db
+    .from("books")
+    .update({ cover_url: url, error: null })
+    .eq("id", book.id)
+    .is("cover_url", null)
+    .select("*")
+    .maybeSingle();
+
+  if (!updated) {
+    await db.from("books").update({ cover_url: url, error: null }).eq("id", book.id);
+  } else if (updated.status === "preview_ready") {
+    await sendPreviewReadyEmail(updated as BookRow).catch((e) =>
+      console.error("[email/preview]", (e as Error).message)
+    );
+  }
 }
 
 async function generatePage(db: SupabaseClient, book: BookRow, page: PageRow) {
@@ -329,6 +343,59 @@ async function generatePage(db: SupabaseClient, book: BookRow, page: PageRow) {
   const n = String(page.page_number).padStart(2, "0");
   const url = await uploadImage(db, `${book.id}/pagina-${n}.jpg`, bytes);
   await db.from("book_pages").update({ image_url: url, status: "done" }).eq("id", page.id);
+}
+
+/** Remove o cache de áudio MP3 de uma página (quando o admin edita o texto). */
+export async function clearBookAudioCache(bookId: string, pageKey: string) {
+  const db = supabaseAdmin();
+  const voices = ["nova", "fable", "alloy", "echo", "onyx", "shimmer"];
+  const paths = voices.map((v) => `${bookId}/${v}/${pageKey}.mp3`);
+  await db.storage.from("book-audio").remove(paths).catch(() => null);
+}
+
+/** Regera imediatamente a capa (page = 0) ou uma página (page >= 1) e devolve a URL nova. */
+export async function regenerateBookImage(id: string, page: number, sceneOverride?: string): Promise<string> {
+  const db = supabaseAdmin();
+  let book = await fetchBook(db, id);
+  if (!book) throw new Error("Livro não encontrado.");
+
+  if (page === 0) {
+    if (sceneOverride !== undefined) {
+      await db.from("books").update({ cover_prompt: sceneOverride.trim() }).eq("id", id);
+      book = (await fetchBook(db, id))!;
+    }
+    await generateCover(db, book);
+    await db.from("books").update({ cover_attempts: 0, error: null }).eq("id", id);
+    const refreshed = await fetchBook(db, id);
+    if (!refreshed?.cover_url) throw new Error("Não foi possível obter a URL da capa.");
+    return refreshed.cover_url;
+  }
+
+  const { data: row } = await db
+    .from("book_pages")
+    .select("*")
+    .eq("book_id", id)
+    .eq("page_number", page)
+    .maybeSingle();
+  if (!row) throw new Error(`Página ${page} não encontrada.`);
+
+  let pageRow = row as PageRow;
+  if (sceneOverride !== undefined) {
+    await db.from("book_pages").update({ scene: sceneOverride.trim() }).eq("id", pageRow.id);
+    pageRow = { ...pageRow, scene: sceneOverride.trim() };
+  }
+
+  await generatePage(db, book, pageRow);
+  await db.from("book_pages").update({ attempts: 0 }).eq("id", pageRow.id);
+  await db.from("books").update({ pages_done: await countDone(db, id), error: null }).eq("id", id);
+
+  const { data: updatedPage } = await db
+    .from("book_pages")
+    .select("image_url")
+    .eq("id", pageRow.id)
+    .single();
+  if (!updatedPage?.image_url) throw new Error("Não foi possível obter a URL da página.");
+  return updatedPage.image_url as string;
 }
 
 async function finalize(db: SupabaseClient, book: BookRow) {

@@ -3,7 +3,7 @@ import { env, siteUrl } from "@/lib/env";
 import { BRAND, getPlan } from "@/lib/catalog";
 import type { BookRow } from "@/lib/types";
 
-const DEFAULT_GATEWAY_URL = "https://nsmusic.nsnexus.com.br";
+const DEFAULT_GATEWAY_URL = "https://nsmusic.ia.br";
 
 function gatewayUrl(): string {
   return (process.env.NSNEXUS_GATEWAY_URL || DEFAULT_GATEWAY_URL).trim().replace(/\/$/, "");

@@ -1,45 +1,111 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const SAMPLES = {
+  nova: "Era uma vez, no alto de uma montanha mágica, onde as estrelas tocavam o chão... O pequeno herói abriu seus olhinhos curiosos e descobriu que a coragem é como uma luzinha que nunca se apaga dentro da gente.",
+  fable: "Atenção tripulação estelar! O capitão já ajustou as lunetas mágicas e estamos prontos para a maior decolagem da história do universo!",
+} as const;
 
 export default function AudioPreviewSample() {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<"nova" | "fable">("nova");
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const sampleText =
-    selectedVoice === "nova"
-      ? "Era uma vez, no alto de uma montanha mágica, onde as estrelas tocavam o chão... O pequeno herói abriu seus olhinhos curiosos e descobriu que a coragem é como uma luzinha que nunca se apaga dentro da gente."
-      : "Atenção tripulação estelar! O capitão já ajustou as lunetas mágicas e estamos prontos para a maior decolagem da história do universo!";
+  const sampleText = SAMPLES[selectedVoice];
 
-  const togglePlay = () => {
-    if (isPlaying) {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+  const stopPlayback = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    if (audioRef.current) {
+      const a = audioRef.current;
+      a.onended = null;
+      a.onerror = null;
+      a.pause();
+      a.removeAttribute("src");
+      a.load();
+    }
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsLoading(false);
+    setIsPlaying(false);
+  }, []);
+
+  useEffect(() => stopPlayback, [stopPlayback]);
+
+  const playBrowserFallback = (voice: "nova" | "fable") => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setIsPlaying(false);
       return;
     }
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(SAMPLES[voice]);
+    u.lang = "pt-BR";
+    u.rate = voice === "nova" ? 0.94 : 1.0;
+    u.pitch = voice === "nova" ? 1.05 : 0.96;
 
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(sampleText);
-      u.lang = "pt-BR";
-      u.rate = selectedVoice === "nova" ? 0.92 : 1.0;
-      u.pitch = selectedVoice === "nova" ? 1.08 : 0.95;
+    const voices = synth.getVoices();
+    const ptVoice =
+      voices.find((v) => v.lang.toLowerCase().startsWith("pt-br")) ??
+      voices.find((v) => v.lang.startsWith("pt"));
+    if (ptVoice) u.voice = ptVoice;
 
-      const voices = window.speechSynthesis.getVoices();
-      const ptVoice =
-        voices.find((v) => v.lang.toLowerCase().startsWith("pt-br")) ??
-        voices.find((v) => v.lang.startsWith("pt"));
-      if (ptVoice) u.voice = ptVoice;
+    u.onend = () => setIsPlaying(false);
+    u.onerror = () => setIsPlaying(false);
+    synth.speak(u);
+    setIsPlaying(true);
+  };
 
-      u.onend = () => setIsPlaying(false);
-      u.onerror = () => setIsPlaying(false);
+  const togglePlay = async () => {
+    if (isPlaying || isLoading) {
+      stopPlayback();
+      return;
+    }
 
-      utteranceRef.current = u;
-      window.speechSynthesis.speak(u);
+    const voice = selectedVoice;
+    if (typeof window !== "undefined" && !audioRef.current) {
+      audioRef.current = new Audio();
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setIsLoading(true);
+
+    try {
+      const res = await fetch(`/api/demo-audio?voice=${voice}`, { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (controller.signal.aborted) return;
+
+      const objectUrl = URL.createObjectURL(blob);
+      blobUrlRef.current = objectUrl;
+
+      const audio = audioRef.current ?? new Audio();
+      audioRef.current = audio;
+      audio.onended = () => {
+        setIsPlaying(false);
+      };
+      audio.onerror = () => {
+        if (!controller.signal.aborted) playBrowserFallback(voice);
+      };
+      audio.src = objectUrl;
+
+      await audio.play();
+      setIsLoading(false);
       setIsPlaying(true);
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      setIsLoading(false);
+      playBrowserFallback(voice);
     }
   };
 
@@ -55,7 +121,7 @@ export default function AudioPreviewSample() {
               Ouça uma demonstração da narração
             </h4>
             <p className="text-xs font-semibold text-magic-600">
-              Voz acolhedora e expressiva, perfeita para a hora de dormir
+              Voz humanizada real, acolhedora e expressiva para a hora de dormir
             </p>
           </div>
         </div>
@@ -65,8 +131,7 @@ export default function AudioPreviewSample() {
           <button
             type="button"
             onClick={() => {
-              if (isPlaying && typeof window !== "undefined") window.speechSynthesis.cancel();
-              setIsPlaying(false);
+              stopPlayback();
               setSelectedVoice("nova");
             }}
             className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
@@ -80,8 +145,7 @@ export default function AudioPreviewSample() {
           <button
             type="button"
             onClick={() => {
-              if (isPlaying && typeof window !== "undefined") window.speechSynthesis.cancel();
-              setIsPlaying(false);
+              stopPlayback();
               setSelectedVoice("fable");
             }}
             className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
@@ -106,7 +170,9 @@ export default function AudioPreviewSample() {
               : "bg-gradient-to-r from-sun-400 to-amber-500 text-ink shadow-sun-500/25 hover:brightness-105"
           }`}
         >
-          <span>{isPlaying ? "⏸ Pausar Amostra" : "▶️ Ouvir História Agora"}</span>
+          <span>
+            {isLoading ? "⏳ Carregando voz…" : isPlaying ? "⏸ Pausar Amostra" : "▶️ Ouvir História Agora"}
+          </span>
         </button>
 
         <p className="text-sm italic text-ink/75 leading-relaxed bg-magic-50/60 p-3 rounded-2xl border border-magic-100/50 w-full">
@@ -116,4 +182,3 @@ export default function AudioPreviewSample() {
     </div>
   );
 }
-

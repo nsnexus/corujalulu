@@ -13,7 +13,7 @@ Plataforma completa (Next.js 15 + Supabase + Cloudflare Workers) onde a criança
 | **Pagamento** | Pix instantâneo via **NSNexus Pay Gateway** (Efí Bank sem certificado local), QR Code + Copia e Cola na tela, webhook validado (`X-Gateway-Signature`) e auto-reconciliação ativa |
 | **Geração resiliente** | 1 imagem por chamada, lock atômico no banco, 3 tentativas por página, continua de onde parou se a aba fechar |
 | **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **narração humanizada** (Google Cloud TTS Chirp 3 HD / Neural2 — 1M caracteres grátis/mês + cache em MP3 no Supabase Storage, com reserva OpenAI e voz do navegador) |
-| **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar e **e-mails automáticos via Resend** (confirmação do Pix + livro pronto) |
+| **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar e **e-mails automáticos via Resend** (prévia pronta + confirmação do Pix + livro pronto) |
 | **Minha estante** | Login sem senha (link mágico Supabase) e lista dos livros do e-mail |
 | **Admin** | KPIs 30 dias (prévias, vendas, faturamento, conversão, falhas), busca/filtro, marcar como pago, reprocessar, refazer imagem de qualquer página |
 | **LGPD** | Consentimento da foto, bucket privado, **foto apagada ao concluir**, livros com `noindex`, RLS no banco |
@@ -58,7 +58,7 @@ supabase/schema.sql           # tabelas, RLS, funções e buckets
 Crie uma chave em platform.openai.com. Os modelos são configuráveis por variável (`OPENAI_TEXT_MODEL`, `OPENAI_IMAGE_MODEL`). Se o modelo de imagem não aceitar `input_fidelity`, deixe `IMAGE_INPUT_FIDELITY` vazio.
 
 ### 3. NSNexus Pay Gateway (Efí Pix)
-1. Configure `NSNEXUS_GATEWAY_URL` (padrão `https://nsmusic.nsnexus.com.br`), `NSNEXUS_GATEWAY_APP_ID=corujalulu` e `NSNEXUS_GATEWAY_API_KEY` (a mesma `GATEWAY_API_KEY` configurada no NSMusic).
+1. Configure `NSNEXUS_GATEWAY_URL` (padrão `https://nsmusic.ia.br`), `NSNEXUS_GATEWAY_APP_ID=corujalulu` e `NSNEXUS_GATEWAY_API_KEY` (a mesma `GATEWAY_API_KEY` configurada no NSMusic).
 2. O webhook `/api/webhooks/payment` é informado automaticamente em cada cobrança e validado via `X-Gateway-Signature` / `X-Gateway-Secret`.
 
 ### 4. Rodar localmente

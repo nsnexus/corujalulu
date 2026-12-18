@@ -8,7 +8,7 @@ export const BRAND = {
   tagline: "Livros infantis mágicos e personalizados onde seu pequeno é o herói",
   mascot: "Coruja Lulu",
   emoji: "🦉",
-  whatsappSupport: "", // ex.: "5594999999999" (opcional, aparece no rodapé)
+  whatsappSupport: process.env.NEXT_PUBLIC_WHATSAPP || "5594991081351", // opcional, aparece no rodapé
   instagram: "",
 };
 
@@ -239,7 +239,7 @@ export const STYLES: Style[] = [
     label: "Aquarela",
     desc: "Delicado e artesanal",
     prompt: "soft watercolor children's book illustration, gentle textured paper, warm pastel palette, hand-painted look",
-    previewImage: "/images/estilo-aquarela.webp",
+    previewImage: "/images/estilo-aquarela.jpg",
     badge: "Artesanal 🎨",
     sampleDescription: "Pintura suave em aquarela sobre papel texturizado, tons pastéis aconchegantes e traços artísticos com toque feito à mão.",
   },
@@ -257,7 +257,7 @@ export const STYLES: Style[] = [
     label: "Livro Clássico",
     desc: "Ilustração conto de fadas",
     prompt: "classic storybook gouache illustration, rich warm colors, timeless fairy tale feel, detailed backgrounds",
-    previewImage: "/images/estilo-classico.webp",
+    previewImage: "/images/estilo-classico.jpg",
     badge: "Nostálgico 📖",
     sampleDescription: "Pintura em têmpera/gouache inspirada nos clássicos da literatura infantil, com riqueza de cenários e tons calorosos.",
   },

@@ -22,7 +22,7 @@ GOOGLE_TTS_VOICE_MALE=pt-BR-Chirp3-HD-Charon
 OPENAI_TTS_MODEL=tts-1                  # reserva caso GOOGLE_TTS_API_KEY esteja vazio
 
 # NSNexus Pay Gateway (Efí Pix centralizado — sem precisar configurar certificado)
-NSNEXUS_GATEWAY_URL=https://nsmusic.nsnexus.com.br
+NSNEXUS_GATEWAY_URL=https://nsmusic.ia.br
 NSNEXUS_GATEWAY_APP_ID=corujalulu
 NSNEXUS_GATEWAY_API_KEY=sua_chave_gateway_aqui          # SECRETO
 NSNEXUS_GATEWAY_WEBHOOK_SECRET=                         # opcional (usa NSNEXUS_GATEWAY_API_KEY se vazio)
@@ -36,3 +36,7 @@ ADMIN_PASSWORD=troque-esta-senha
 
 # true = pula o pagamento (apenas para testes!)
 PAYMENTS_DISABLED=false
+
+# Opcionais (Marketing e Suporte)
+NEXT_PUBLIC_META_PIXEL_ID=
+NEXT_PUBLIC_WHATSAPP=5594991081351
