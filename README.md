@@ -12,7 +12,7 @@ Plataforma completa (Next.js 15 + Supabase + Cloudflare Workers) onde a criança
 | **Prévia grátis** | Título, sinopse, capa e página 1. Demais páginas bloqueadas (o texto nem chega ao navegador) |
 | **Pagamento** | Pix instantâneo via **NSNexus Pay Gateway** (Efí Bank sem certificado local), QR Code + Copia e Cola na tela, webhook validado (`X-Gateway-Signature`) e auto-reconciliação ativa |
 | **Geração resiliente** | 1 imagem por chamada, lock atômico no banco, 3 tentativas por página, continua de onde parou se a aba fechar |
-| **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **narração humanizada** (OpenAI TTS, só para livros pagos, com voz do navegador como reserva) |
+| **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **narração humanizada** (Google Cloud TTS Chirp 3 HD / Neural2 — 1M caracteres grátis/mês + cache em MP3 no Supabase Storage, com reserva OpenAI e voz do navegador) |
 | **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar e **e-mails automáticos via Resend** (confirmação do Pix + livro pronto) |
 | **Minha estante** | Login sem senha (link mágico Supabase) e lista dos livros do e-mail |
 | **Admin** | KPIs 30 dias (prévias, vendas, faturamento, conversão, falhas), busca/filtro, marcar como pago, reprocessar, refazer imagem de qualquer página |
@@ -87,7 +87,7 @@ git push -u origin main
 3. **Variáveis de build** (precisam existir no momento do build):
    `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 4. **Settings → Variables and Secrets** do Worker (runtime):
-   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `NSNEXUS_GATEWAY_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ADMIN_PASSWORD`
+   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `GOOGLE_TTS_API_KEY`, `NSNEXUS_GATEWAY_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ADMIN_PASSWORD`
    - *Texto*: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NSNEXUS_GATEWAY_URL`, `NSNEXUS_GATEWAY_APP_ID`, `IMAGE_INPUT_FIDELITY`
 5. Adicione seu domínio em **Settings → Domains & Routes**.
 
@@ -96,6 +96,7 @@ git push -u origin main
 npx wrangler login
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put OPENAI_API_KEY
+npx wrangler secret put GOOGLE_TTS_API_KEY
 npx wrangler secret put NSNEXUS_GATEWAY_API_KEY
 npx wrangler secret put RESEND_API_KEY
 npx wrangler secret put RESEND_FROM_EMAIL

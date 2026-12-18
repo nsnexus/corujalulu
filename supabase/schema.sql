@@ -154,7 +154,8 @@ using (exists (
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
   ('book-images',  'book-images',  true,  10485760, array['image/jpeg','image/png','image/webp']),
-  ('child-photos', 'child-photos', false, 8388608,  array['image/jpeg','image/png','image/webp'])
+  ('child-photos', 'child-photos', false, 8388608,  array['image/jpeg','image/png','image/webp']),
+  ('book-audio',   'book-audio',   false, 5242880,  array['audio/mpeg'])
 on conflict (id) do nothing;
 -- book-images é público para leitura (link compartilhável/PDF).
--- child-photos é privado: só a service_role acessa. Fotos são apagadas ao concluir o livro.
+-- child-photos e book-audio são privados: só a service_role acessa. Fotos são apagadas ao concluir o livro.

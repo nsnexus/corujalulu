@@ -15,6 +15,12 @@ OPENAI_IMAGE_MODEL=gpt-image-2.6-flare   # gpt-image-1 foi desligado em 23/10/20
 IMAGE_QUALITY=medium                    # low | medium | high
 IMAGE_INPUT_FIDELITY=                   # só vale para gpt-image-1 (desligado); pode deixar vazio
 
+# Narração em voz alta — Google Cloud Text-to-Speech (1M caracteres/mês GRÁTIS no Chirp 3 HD / Neural2)
+GOOGLE_TTS_API_KEY=AIza...              # SECRETO (se vazio, usa OpenAI TTS abaixo)
+GOOGLE_TTS_VOICE_FEMALE=pt-BR-Chirp3-HD-Aoede
+GOOGLE_TTS_VOICE_MALE=pt-BR-Chirp3-HD-Charon
+OPENAI_TTS_MODEL=tts-1                  # reserva caso GOOGLE_TTS_API_KEY esteja vazio
+
 # NSNexus Pay Gateway (Efí Pix centralizado — sem precisar configurar certificado)
 NSNEXUS_GATEWAY_URL=https://nsmusic.nsnexus.com.br
 NSNEXUS_GATEWAY_APP_ID=corujalulu

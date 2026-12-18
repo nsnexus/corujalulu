@@ -322,14 +322,45 @@ async function generateWithModel(prompt: string, refs: RefImage[], model: string
 }
 
 // ---------------------------------------------------------------------
-// 4) Narração Humanizada (OpenAI TTS)
+// 4) Narração Humanizada (Google Cloud TTS Chirp 3 HD / Neural2 + fallback OpenAI)
 // ---------------------------------------------------------------------
 export type TTSVoice = "nova" | "fable" | "alloy" | "echo" | "onyx" | "shimmer";
 
-export async function generateSpeech(
-  text: string,
-  voice: TTSVoice = "nova"
-): Promise<Uint8Array> {
+const GOOGLE_TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize";
+const MALE_VOICES = new Set<TTSVoice>(["fable", "echo", "onyx"]);
+
+function googleVoicePair(voice: TTSVoice): [string, string] {
+  if (MALE_VOICES.has(voice)) {
+    return [
+      (process.env.GOOGLE_TTS_VOICE_MALE || "pt-BR-Chirp3-HD-Charon").trim(),
+      "pt-BR-Neural2-B",
+    ];
+  }
+  return [
+    (process.env.GOOGLE_TTS_VOICE_FEMALE || "pt-BR-Chirp3-HD-Aoede").trim(),
+    "pt-BR-Neural2-C",
+  ];
+}
+
+async function synthesizeWithGoogle(text: string, voiceName: string, apiKey: string): Promise<Uint8Array> {
+  const res = await fetch(`${GOOGLE_TTS_URL}?key=${encodeURIComponent(apiKey)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      input: { text },
+      voice: { languageCode: "pt-BR", name: voiceName },
+      audioConfig: { audioEncoding: "MP3", speakingRate: 0.96 },
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Google TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+  const json = (await res.json()) as { audioContent?: string };
+  if (!json.audioContent) throw new Error("Google TTS sem audioContent.");
+  return new Uint8Array(Buffer.from(json.audioContent, "base64"));
+}
+
+async function synthesizeWithOpenAI(text: string, voice: TTSVoice): Promise<Uint8Array> {
   const model = env("OPENAI_TTS_MODEL", "tts-1");
   const res = await fetch(`${OPENAI}/audio/speech`, {
     method: "POST",
@@ -347,6 +378,27 @@ export async function generateSpeech(
   if (!res.ok) {
     throw new Error(`OpenAI speech ${res.status}: ${(await res.text()).slice(0, 400)}`);
   }
-  const arrayBuffer = await res.arrayBuffer();
-  return new Uint8Array(arrayBuffer);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export async function generateSpeech(
+  text: string,
+  voice: TTSVoice = "nova"
+): Promise<Uint8Array> {
+  const googleKey = (process.env.GOOGLE_TTS_API_KEY || "").trim();
+  if (googleKey) {
+    const [primary, fallback] = googleVoicePair(voice);
+    try {
+      return await synthesizeWithGoogle(text, primary, googleKey);
+    } catch (e) {
+      console.warn(`[tts] voz Google "${primary}" falhou, tentando "${fallback}":`, (e as Error).message);
+      try {
+        return await synthesizeWithGoogle(text, fallback, googleKey);
+      } catch (e2) {
+        console.warn("[tts] Google TTS falhou, tentando reserva OpenAI:", (e2 as Error).message);
+        if (!process.env.OPENAI_API_KEY) throw e2;
+      }
+    }
+  }
+  return synthesizeWithOpenAI(text, voice);
 }
