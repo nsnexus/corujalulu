@@ -4,7 +4,10 @@ import { ageGuide, getStyle, getTheme, getValue } from "@/lib/catalog";
 import type { BookInput } from "@/lib/types";
 
 const OPENAI = "https://api.openai.com/v1";
-const textModel = () => env("OPENAI_TEXT_MODEL", "gpt-4.1-mini");
+const DEFAULT_TEXT_MODEL = "gpt-6-luna";
+const textModel = () => env("OPENAI_TEXT_MODEL", DEFAULT_TEXT_MODEL);
+const fallbackTextModel = () => env("OPENAI_TEXT_MODEL_FALLBACK", "gpt-4.1-mini");
+const isReasoningFamily = (model: string) => /^(gpt-[56]|o[134])/i.test(model.trim());
 /**
  * Modelo de imagem. O gpt-image-1 foi desligado pela OpenAI em 23/10/2026 e o
  * gpt-image-1.5 em 01/12/2026: usar um deles hoje faz TODA capa/página falhar.
@@ -36,6 +39,39 @@ async function postJSON<T>(path: string, body: unknown): Promise<T> {
 
 type ChatResponse = { choices: { message: { content: string | null; refusal?: string | null } }[] };
 
+async function chatCompletion(opts: {
+  messages: unknown[];
+  maxTokens?: number;
+  temperature?: number;
+  responseFormat?: unknown;
+  reasoningEffort?: "none" | "low";
+}): Promise<ChatResponse> {
+  const buildBody = (model: string) => {
+    const body: Record<string, unknown> = { model, messages: opts.messages };
+    if (isReasoningFamily(model)) {
+      if (opts.maxTokens) body.max_completion_tokens = Math.max(opts.maxTokens, 400);
+      body.reasoning_effort = opts.reasoningEffort ?? "low";
+    } else {
+      if (opts.maxTokens) body.max_tokens = opts.maxTokens;
+      if (opts.temperature !== undefined) body.temperature = opts.temperature;
+    }
+    if (opts.responseFormat) body.response_format = opts.responseFormat;
+    return body;
+  };
+
+  const primary = textModel();
+  try {
+    return await postJSON<ChatResponse>("/chat/completions", buildBody(primary));
+  } catch (e) {
+    const fallback = fallbackTextModel();
+    if (fallback && fallback !== primary && isModelError((e as Error).message)) {
+      console.warn(`[ai] modelo texto "${primary}" recusado; usando fallback "${fallback}"`);
+      return await postJSON<ChatResponse>("/chat/completions", buildBody(fallback));
+    }
+    throw e;
+  }
+}
+
 /** Remove quebras de linha/controles e limita tamanho (mitiga prompt injection). */
 export const clean = (s: unknown, max = 120) =>
   String(s ?? "")
@@ -49,9 +85,9 @@ export const clean = (s: unknown, max = 120) =>
 // ---------------------------------------------------------------------
 export async function describePhoto(bytes: Uint8Array, mime: string): Promise<string> {
   const b64 = Buffer.from(bytes).toString("base64");
-  const data = await postJSON<ChatResponse>("/chat/completions", {
-    model: textModel(),
-    max_tokens: 200,
+  const data = await chatCompletion({
+    maxTokens: 200,
+    reasoningEffort: "none",
     messages: [
       {
         role: "system",
@@ -165,14 +201,14 @@ Gere título curto e encantador com o nome da criança, sinopse de 2 frases e as
     },
   };
 
-  const data = await postJSON<ChatResponse>("/chat/completions", {
-    model: textModel(),
+  const data = await chatCompletion({
     temperature: 0.9,
+    reasoningEffort: "low",
     messages: [
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    response_format: { type: "json_schema", json_schema: { name: "story", strict: true, schema } },
+    responseFormat: { type: "json_schema", json_schema: { name: "story", strict: true, schema } },
   });
 
   const msg = data.choices[0]?.message;

@@ -10,7 +10,7 @@ SUPABASE_SERVICE_ROLE_KEY=eyJ...        # SECRETO - nunca exponha no front
 
 # OpenAI (texto + ilustrações)
 OPENAI_API_KEY=sk-...                   # SECRETO
-OPENAI_TEXT_MODEL=gpt-4.1-mini
+OPENAI_TEXT_MODEL=gpt-6-luna              # geração GPT-6 econômica (ou gpt-6.2-sol / gpt-4.1-mini)
 OPENAI_IMAGE_MODEL=gpt-image-2.6-flare   # gpt-image-1 foi desligado em 23/10/2026; para mais detalhe use gpt-image-2.6-sunburst
 IMAGE_QUALITY=medium                    # low | medium | high
 IMAGE_INPUT_FIDELITY=                   # só vale para gpt-image-1 (desligado); pode deixar vazio
