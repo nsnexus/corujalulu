@@ -13,7 +13,7 @@ Plataforma completa (Next.js 15 + Supabase + Cloudflare Workers) onde a criança
 | **Pagamento** | Pix instantâneo via **NSNexus Pay Gateway** (Efí Bank sem certificado local), QR Code + Copia e Cola na tela, webhook validado (`X-Gateway-Signature`) e auto-reconciliação ativa |
 | **Geração resiliente** | 1 imagem por chamada, lock atômico no banco, 3 tentativas por página, continua de onde parou se a aba fechar |
 | **Leitor** | Livro com animação de página, swipe, teclado, tela cheia e **narração humanizada** (OpenAI TTS, só para livros pagos, com voz do navegador como reserva) |
-| **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar |
+| **Entrega** | PDF gerado no navegador (pdf-lib), link mágico com prévia no WhatsApp (Open Graph), botão de compartilhar e **e-mails automáticos via Resend** (confirmação do Pix + livro pronto) |
 | **Minha estante** | Login sem senha (link mágico Supabase) e lista dos livros do e-mail |
 | **Admin** | KPIs 30 dias (prévias, vendas, faturamento, conversão, falhas), busca/filtro, marcar como pago, reprocessar, refazer imagem de qualquer página |
 | **LGPD** | Consentimento da foto, bucket privado, **foto apagada ao concluir**, livros com `noindex`, RLS no banco |
@@ -37,6 +37,7 @@ src/
     ai.ts                     # OpenAI (história, foto, imagens)
     books.ts                  # regras de negócio + motor de geração
     nsnexus-pay.ts            # cliente Pix do NSNexus Pay Gateway (Efí)
+    email.ts                  # envio de e-mails transacionais via Resend
     pdf-client.ts             # PDF no navegador
 supabase/schema.sql           # tabelas, RLS, funções e buckets
 ```
@@ -86,7 +87,7 @@ git push -u origin main
 3. **Variáveis de build** (precisam existir no momento do build):
    `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 4. **Settings → Variables and Secrets** do Worker (runtime):
-   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `NSNEXUS_GATEWAY_API_KEY`, `ADMIN_PASSWORD`
+   - *Secrets*: `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `NSNEXUS_GATEWAY_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ADMIN_PASSWORD`
    - *Texto*: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NSNEXUS_GATEWAY_URL`, `NSNEXUS_GATEWAY_APP_ID`, `IMAGE_INPUT_FIDELITY`
 5. Adicione seu domínio em **Settings → Domains & Routes**.
 
@@ -96,6 +97,8 @@ npx wrangler login
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put OPENAI_API_KEY
 npx wrangler secret put NSNEXUS_GATEWAY_API_KEY
+npx wrangler secret put RESEND_API_KEY
+npx wrangler secret put RESEND_FROM_EMAIL
 npx wrangler secret put ADMIN_PASSWORD
 npm run deploy
 ```
@@ -125,7 +128,6 @@ npm run deploy
 - Revise `Termos` e `Privacidade` com um profissional jurídico antes de publicar.
 
 ## 🗺️ Próximos passos sugeridos
-- E-mail automático quando o livro fica pronto (Resend ou Supabase Edge Function).
 - Livro impresso (capa dura) com integração de gráfica sob demanda.
 - Cupom de desconto e upsell de 2º livro.
 - Edição do texto pelo cliente antes de liberar.

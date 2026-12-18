@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { buildImagePrompt, describePhoto, generateImageSafe, generateStory, type RefImage } from "@/lib/ai";
 import { createPixCharge, getPixChargeStatus } from "@/lib/nsnexus-pay";
+import { sendBookReadyEmail, sendPaymentConfirmedEmail } from "@/lib/email";
 import { getPlan } from "@/lib/catalog";
 import { paymentsDisabled } from "@/lib/env";
 import type { BookInput, BookRow, PageRow, PixChargeView, StepResult } from "@/lib/types";
@@ -244,7 +245,7 @@ export async function markPaid(bookId: string, payment: GatewayPaymentProof | nu
 
   if (["paid", "generating", "ready"].includes(book.status)) return true;
 
-  await db
+  const { data: transitioned } = await db
     .from("books")
     .update({
       status: "paid",
@@ -253,7 +254,15 @@ export async function markPaid(bookId: string, payment: GatewayPaymentProof | nu
       error: null,
     })
     .eq("id", bookId)
-    .in("status", ["draft", "preview_ready", "awaiting_payment", "failed"]);
+    .in("status", ["draft", "preview_ready", "awaiting_payment", "failed"])
+    .select("*")
+    .maybeSingle();
+
+  if (transitioned) {
+    await sendPaymentConfirmedEmail(transitioned as BookRow).catch((e) =>
+      console.error("[email/payment]", (e as Error).message)
+    );
+  }
   return true;
 }
 
@@ -325,10 +334,19 @@ async function generatePage(db: SupabaseClient, book: BookRow, page: PageRow) {
 async function finalize(db: SupabaseClient, book: BookRow) {
   // LGPD: apaga a foto da criança assim que o livro fica pronto
   if (book.photo_path) await db.storage.from(PHOTOS).remove([book.photo_path]);
-  await db
+  const { data: finalized } = await db
     .from("books")
     .update({ status: "ready", ready_at: new Date().toISOString(), photo_path: null })
-    .eq("id", book.id);
+    .eq("id", book.id)
+    .neq("status", "ready")
+    .select("*")
+    .maybeSingle();
+
+  if (finalized) {
+    await sendBookReadyEmail(finalized as BookRow).catch((e) =>
+      console.error("[email/ready]", (e as Error).message)
+    );
+  }
 }
 
 async function countDone(db: SupabaseClient, id: string) {
