@@ -136,3 +136,99 @@ body {
     @apply font-display text-3xl font-black text-ink md:text-5xl tracking-tight leading-tight;
   }
 }
+/* ================================================================
+   Leitor em forma de livro (FlipBook)
+   ================================================================ */
+
+/* Capa dura em volta das páginas */
+.book-board {
+  border-radius: 1.1rem;
+  background: linear-gradient(145deg, var(--color-magic-700), var(--color-magic-900));
+  box-shadow:
+    0 22px 45px -18px rgba(34, 9, 76, 0.55),
+    0 6px 14px rgba(34, 9, 76, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Papel: creme quente com textura leve */
+.book-paper {
+  background-color: #fffaf0;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.7), transparent 45%),
+    radial-gradient(circle at 85% 90%, rgba(214, 190, 150, 0.12), transparent 50%),
+    repeating-linear-gradient(0deg, rgba(120, 90, 40, 0.012) 0 2px, transparent 2px 4px);
+}
+
+/* Sombra da lombada (costura) */
+.book-spine-left {
+  background: linear-gradient(to right, rgba(70, 40, 10, 0.22), rgba(70, 40, 10, 0.07) 4%, transparent 11%);
+}
+.book-spine-right {
+  background: linear-gradient(to left, rgba(70, 40, 10, 0.22), rgba(70, 40, 10, 0.07) 4%, transparent 11%);
+}
+.book-gutter {
+  background: linear-gradient(to right, transparent, rgba(50, 25, 5, 0.18) 45%, rgba(50, 25, 5, 0.28) 50%, rgba(50, 25, 5, 0.18) 55%, transparent);
+}
+
+/* Bordas das folhas empilhadas que aparecem do lado do livro */
+.book-edges {
+  background: repeating-linear-gradient(to right, #f6eedd 0 1px, #e6dac2 1px 2px);
+  box-shadow: 2px 0 0 #efe4cf, 4px 1px 0 #e4d6bc;
+}
+.book-edges-left {
+  box-shadow: -2px 0 0 #efe4cf, -4px 1px 0 #e4d6bc;
+}
+
+/* Capa do livro (celular) */
+.book-cover {
+  background:
+    radial-gradient(circle at 30% 10%, rgba(255, 255, 255, 0.18), transparent 50%),
+    linear-gradient(160deg, var(--color-magic-600), var(--color-magic-900));
+  box-shadow: inset 6px 0 10px -4px rgba(0, 0, 0, 0.45);
+}
+
+/* Guarda do livro (dedicatória / fim) */
+.book-endpaper {
+  background-color: var(--color-magic-700);
+  background-image:
+    radial-gradient(circle, rgba(253, 224, 71, 0.55) 1.2px, transparent 1.6px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.25) 1px, transparent 1.4px),
+    linear-gradient(160deg, var(--color-magic-600), var(--color-magic-900));
+  background-size: 34px 34px, 22px 22px, 100% 100%;
+  background-position: 0 0, 11px 13px, 0 0;
+}
+
+/* Sombreamento da folha durante a virada */
+.book-leaf-shade {
+  background: linear-gradient(to right, rgba(30, 15, 0, 0.55), rgba(30, 15, 0, 0.15) 60%, rgba(30, 15, 0, 0.35));
+  border-radius: inherit;
+}
+
+/* Cantinho dobrado: convida a virar a página */
+.book-corner {
+  width: 34px;
+  height: 34px;
+  border-bottom-right-radius: 0.75rem;
+  background: linear-gradient(315deg, var(--color-magic-700) 0 46%, #efe3c9 50%, #fffaf0 72%);
+  box-shadow: -2px -2px 5px rgba(60, 30, 0, 0.12);
+  animation: book-corner 2.6s ease-in-out infinite;
+  transform-origin: bottom right;
+}
+@keyframes book-corner {
+  0%, 70%, 100% { transform: scale(1); }
+  82% { transform: scale(1.35); }
+}
+
+/* Letra capitular no começo do texto */
+.book-dropcap::first-letter {
+  float: left;
+  font-size: 2.9em;
+  line-height: 0.9;
+  padding: 0.08em 0.12em 0 0;
+  font-weight: 800;
+  color: var(--color-magic-600);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-corner { animation: none; }
+}
