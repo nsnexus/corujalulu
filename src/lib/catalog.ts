@@ -27,8 +27,8 @@ export const PLANS: Plan[] = [
     id: "essencial",
     name: "Aventura Mágica",
     pages: 10,
-    priceCents: 3990,
-    fromCents: 7990,
+    priceCents: 2490,
+    fromCents: 4990,
     features: [
       "Prévia grátis com capa antes de pagar ✨",
       "Capa + 10 páginas ilustradas com IA",
@@ -43,8 +43,8 @@ export const PLANS: Plan[] = [
     id: "encantado",
     name: "Aventura Encantada",
     pages: 16,
-    priceCents: 5990,
-    fromCents: 11990,
+    priceCents: 3990,
+    fromCents: 7990,
     highlight: true,
     features: [
       "Prévia grátis com capa antes de pagar ✨",
