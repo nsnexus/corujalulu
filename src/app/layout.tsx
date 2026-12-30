@@ -1,20 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Baloo_2, Nunito } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { BRAND } from "@/lib/catalog";
 import MobileStickyBar from "@/components/MobileStickyBar";
 import MetaPixel from "@/components/MetaPixel";
 
-const baloo = Baloo_2({
-  subsets: ["latin"],
+const baloo = localFont({
+  src: "./fonts/baloo2-latin.woff2",
   variable: "--font-baloo",
-  weight: ["500", "700", "800"],
+  weight: "400 800",
   display: "swap",
 });
 
-const nunito = Nunito({
-  subsets: ["latin"],
+const nunito = localFont({
+  src: "./fonts/nunito-latin.woff2",
   variable: "--font-nunito",
+  weight: "200 1000",
   display: "swap",
 });
 
